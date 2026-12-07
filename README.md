@@ -55,7 +55,9 @@ especially welcome.
 
 A released schema never changes: CI fails if its line in `schema/SHA256SUMS` changes or disappears. To release one:
 
-1. Add `schema/<version>.json`, then run `sha256sum <version>.json >> SHA256SUMS` in `schema/`.
+1. Add `schema/<version>.json`. From 1.0, also build its reader schema: in `schema/`, run
+   `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`. Then, for each new file, run
+   `sha256sum <file> >> SHA256SUMS`.
 2. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`, this
    README and `index.html`.
 3. After merging, tag the merge commit `v<version>` and push the tag.

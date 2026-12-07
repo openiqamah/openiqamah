@@ -37,3 +37,11 @@ jobs:
         run: npx --yes ajv-cli@5.0.0 validate --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/*.json"
       - name: Invalid examples are rejected
         run: npx --yes ajv-cli@5.0.0 test --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/invalid/*.json" --invalid
+      - name: A reader schema reads later minor versions only
+        run: |
+          t="$RUNNER_TEMP"; ajv() { npx --yes ajv-cli@5.0.0 "$@" --spec=draft2020 --strict=true -s "$t/reader.json"; }
+          jq --arg v 0.1 -f schema/reader.jq schema/0.1.json > "$t/reader.json"
+          jq '.openiqamah = "0.9" | .new = 1 | .masjid.new = 1 | .days[0].fajr.new = 1' examples/full.json > "$t/later-minor.json"
+          jq '.openiqamah = "1.0"' examples/full.json > "$t/other-major.json"
+          ajv validate -d "examples/*.json" -d "$t/later-minor.json"
+          ajv test -d "examples/invalid/*.json" -d "$t/other-major.json" --invalid
