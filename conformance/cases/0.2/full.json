@@ -1,0 +1,76 @@
+{
+  "openiqamah": "0.2",
+  "masjid": {
+    "name": "Example Masjid",
+    "timezone": "America/New_York",
+    "website": "https://masjid.example.org",
+    "address": "123 Main Street, Anytown, NJ 00000",
+    "latitude": 40.5,
+    "longitude": -74.5,
+    "x-example-org": { "id": "m-123" }
+  },
+  "updatedAt": "2026-12-07T15:00:00Z",
+  "days": [
+    {
+      "date": "2026-12-10",
+      "fajr": { "adhan": "05:48", "iqamah": "06:15" },
+      "dhuhr": {
+        "adhan": "11:51",
+        "iqamah": "12:30",
+        "additional": [{ "iqamah": "13:30", "location": "Youth hall", "note": "For the school." }]
+      },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" },
+      "sunrise": "07:10"
+    },
+    {
+      "date": "2026-12-11",
+      "fajr": { "adhan": "05:48", "iqamah": "06:15" },
+      "dhuhr": { "adhan": "11:52", "iqamah": null },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" },
+      "sunrise": "07:11",
+      "note": "No Dhuhr congregation on Fridays; see Jumu'ah."
+    },
+    {
+      "date": "2026-12-12",
+      "fajr": { "adhan": "05:49", "iqamah": "06:30", "x-example-org": { "source": "board" } },
+      "dhuhr": { "adhan": "11:51", "iqamah": "13:15" },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": {
+        "adhan": "17:53",
+        "iqamah": "20:00",
+        "additional": [{ "iqamah": "21:30" }, { "iqamah": "22:30", "location": "Sisters' hall" }]
+      },
+      "sunrise": "07:12"
+    }
+  ],
+  "calculation": { "method": "ISNA", "asr": "hanafi" },
+  "jumuah": [
+    { "khutbah": "12:30", "iqamah": "13:00", "language": "en", "location": "Main hall" },
+    { "khutbah": "13:30", "iqamah": "14:00", "language": "en", "location": "Main hall" },
+    { "date": "2026-12-11", "khutbah": "12:30", "iqamah": "13:00", "khateeb": "Resident Imam", "language": "en" },
+    {
+      "date": "2026-12-11",
+      "khutbah": "13:30",
+      "iqamah": "14:00",
+      "khateeb": "Guest Khateeb",
+      "language": "ar",
+      "note": "Khutbah in Arabic with an English summary."
+    },
+    { "date": "2026-12-25", "khutbah": null, "note": "Jumu'ah at the convention center this week." }
+  ],
+  "special": [
+    {
+      "date": "2026-12-12",
+      "name": "Salat al-Istisqa (prayer for rain)",
+      "times": ["10:00"],
+      "location": "Parking lot"
+    },
+    { "date": "2026-12-12", "name": "Qiyam al-layl", "times": ["25:00"] }
+  ],
+  "x-example-org": { "feedOwner": "Example Masjid board" }
+}

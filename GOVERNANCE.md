@@ -18,7 +18,7 @@ editors from more than one organization before 1.0, so that no single vendor con
   unresolved for 7 days, the editors may merge it. Fixes that don't change the format (typos, wording, tooling) can be
   merged as soon as they are reviewed.
 - **Objections** are resolved by discussion. If they can't be, the editors decide and record why in the pull request.
-  A decision with lasting effect on the format is written up in `docs/decisions/`.
+  A decision with lasting effect on the format is written up in [`docs/decisions/`](docs/decisions).
 - **Vendor neutrality.** The format names no vendor, product or service as required, and an editor's employer gets no
   say that other implementers don't get.
 
@@ -35,7 +35,7 @@ editors from more than one organization before 1.0, so that no single vendor con
 From 1.0, a feed keeps working across minor versions ([SPEC §7](SPEC.md#7-versioning)), so 1.0 is released only when:
 
 - At least 2 independent producers and 2 independent consumers exchange real feeds.
-- The conformance suite (`conformance/`) is passed by the reference validator and by at least one other implementation.
+- The [conformance suite](conformance) is passed by the reference validator and by at least one other implementation.
 - A comment period has closed with no unresolved objections.
 - Registration of the `iqamah.json` well-known URI has been requested from IANA.
 

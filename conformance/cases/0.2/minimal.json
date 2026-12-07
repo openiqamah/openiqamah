@@ -1,0 +1,15 @@
+{
+  "openiqamah": "0.2",
+  "masjid": { "name": "Example Masjid", "timezone": "America/New_York" },
+  "updatedAt": "2026-12-07T15:00:00Z",
+  "days": [
+    {
+      "date": "2026-12-10",
+      "fajr": { "iqamah": "06:15" },
+      "dhuhr": { "iqamah": "13:15" },
+      "asr": { "iqamah": "15:15" },
+      "maghrib": { "iqamah": "16:37" },
+      "isha": { "iqamah": "20:00" }
+    }
+  ]
+}

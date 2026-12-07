@@ -23,6 +23,8 @@ repository.
 | `site/examples/`   | Valid feeds, and in `invalid/` feeds that must be rejected.                    |
 | `site/_headers`    | Response headers. Released schemas are cached as immutable.                    |
 | `wrangler.toml`    | Tells Cloudflare Pages to publish `site/`, with no build step.                  |
+| `conformance/`     | Test feeds for every rule, and the outcome each must have.                     |
+| `docs/decisions/`  | Decision records: why the format is the way it is.                             |
 
 To run the checks CI runs, install the locked tools without running their install scripts:
 
@@ -40,7 +42,9 @@ npx ajv validate --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site
   may change at any time until it's released.
 - **Never add a draft to `site/schema/`.** Everything there is published at its permanent URL, and once its line is
   in `SHA256SUMS` CI won't let it change.
-- A new rule in the format needs a case in the conformance suite showing it.
+- Every requirement (MUST, SHOULD) gets a rule ID in brackets, such as [`days-order`], and a row in SPEC Appendix A.
+  A rule that can be checked on a document needs at least one case in [`conformance/`](conformance).
+  `node conformance/lint.mjs` checks both.
 
 ## Releasing a version
 

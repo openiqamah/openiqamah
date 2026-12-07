@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Iqamah conformance manifest",
+  "description": "The cases of the conformance suite, and the outcome each must have. See README.md.",
+  "type": "object",
+  "required": ["tzdb", "cases"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string" },
+    "tzdb": {
+      "description": "The IANA time zone database release whose zone and link names timezone-known accepts.",
+      "type": "object",
+      "required": ["version", "names"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^[0-9]{4}[a-z]$" },
+        "names": { "description": "A file of names, one per line, relative to the manifest.", "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "cases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/case" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "pointer": { "description": "A JSON Pointer (RFC 6901) into the case's document.", "type": "string", "pattern": "^(/[^/]+)+$" },
+    "instant": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "case": {
+      "type": "object",
+      "required": ["id", "file", "version", "rule", "outcome", "description"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+/[a-z0-9-]+$" },
+        "file": { "description": "The document, relative to the manifest.", "type": "string" },
+        "version": { "description": "The version of the format the case tests.", "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "rule": { "description": "The rule ID (SPEC Appendix A) the case tests.", "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "outcome": {
+          "description": "accept: no warnings. warn: only warnings, for exactly this rule. drop: exactly these items dropped. reject: rejected by this rule.",
+          "enum": ["accept", "warn", "drop", "reject"]
+        },
+        "drop": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pointer" } },
+        "now": { "description": "The current time, for days-coverage and feed-ended.", "$ref": "#/$defs/instant" },
+        "instants": {
+          "description": "Times in the document, and the instant each resolves to (SPEC 3.4).",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/pointer" },
+          "additionalProperties": { "$ref": "#/$defs/instant" }
+        },
+        "pad": { "description": "Append spaces to the document until it is this many bytes.", "type": "integer", "minimum": 1 },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "outcome": { "const": "drop" } } },
+      "then": { "required": ["drop"], "properties": { "drop": true } },
+      "else": { "properties": { "drop": false } }
+    }
+  }
+}

@@ -1,0 +1,428 @@
+{
+  "$schema": "./manifest.schema.json",
+  "description": "Open Iqamah conformance cases. See README.md.",
+  "tzdb": { "version": "2026f", "names": "timezones.txt" },
+  "cases": [
+    {
+      "id": "0.1/minimal",
+      "file": "../site/examples/minimal.json",
+      "version": "0.1",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "The minimal example published at /examples/minimal.json."
+    },
+    {
+      "id": "0.1/full",
+      "file": "../site/examples/full.json",
+      "version": "0.1",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/days/0/fajr/iqamah": "2026-12-10T11:15:00Z", "/jumuah/2/khutbah": "2026-12-11T17:30:00Z" },
+      "description": "The full example published at /examples/full.json."
+    },
+    {
+      "id": "0.1/misspelled-iqama",
+      "file": "../site/examples/invalid/misspelled-iqama.json",
+      "version": "0.1",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`iqama` instead of `iqamah`: an unknown field."
+    },
+    {
+      "id": "0.1/twelve-hour-time",
+      "file": "../site/examples/invalid/twelve-hour-time.json",
+      "version": "0.1",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A 12-hour time with AM/PM."
+    },
+    {
+      "id": "0.1/late-isha",
+      "file": "cases/0.1/late-isha.json",
+      "version": "0.1",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Times after midnight (24:00 to 29:59) are new in 0.2."
+    },
+    {
+      "id": "0.1/jumuah-cancel",
+      "file": "cases/0.1/jumuah-cancel.json",
+      "version": "0.1",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Cancelling Jumu'ah with `\"khutbah\": null` is new in 0.2."
+    },
+    {
+      "id": "0.1/dst-gap",
+      "file": "cases/0.1/dst-gap.json",
+      "version": "0.1",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/special/0/times/0": "2026-03-08T07:30:00Z" },
+      "description": "02:30 does not exist on 2026-03-08 in New York (clocks go from 02:00 to 03:00): it is 03:30 EDT. The rule applies to 0.1 feeds too."
+    },
+    {
+      "id": "0.2/minimal",
+      "file": "cases/0.2/minimal.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "The smallest useful feed."
+    },
+    {
+      "id": "0.2/full",
+      "file": "cases/0.2/full.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": {
+        "/days/0/fajr/iqamah": "2026-12-10T11:15:00Z",
+        "/days/0/dhuhr/additional/0/iqamah": "2026-12-10T18:30:00Z",
+        "/days/2/isha/additional/1/iqamah": "2026-12-13T03:30:00Z",
+        "/special/1/times/0": "2026-12-13T06:00:00Z"
+      },
+      "description": "Every field of 0.2: additional congregations, a cancelled Jumu'ah, a time after midnight and extensions."
+    },
+    {
+      "id": "0.2/late-isha",
+      "file": "cases/0.2/late-isha.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": {
+        "/days/0/isha/iqamah": "2026-06-21T23:15:00Z",
+        "/days/0/isha/additional/0/iqamah": "2026-06-21T23:45:00Z"
+      },
+      "description": "Isha after midnight in London in June: 24:15 on 2026-06-21 is 00:15 BST on 22 June."
+    },
+    {
+      "id": "0.2/dst-gap",
+      "file": "cases/0.2/dst-gap.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": {
+        "/days/0/fajr/iqamah": "2026-03-07T11:15:00Z",
+        "/days/1/fajr/iqamah": "2026-03-08T10:15:00Z",
+        "/special/0/times/0": "2026-03-08T07:30:00Z"
+      },
+      "description": "26:30 on 2026-03-07 is 02:30 on 8 March, which does not exist in New York: it moves later by the gap, to 03:30 EDT."
+    },
+    {
+      "id": "0.2/dst-overlap",
+      "file": "cases/0.2/dst-overlap.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/special/0/times/0": "2026-11-01T05:30:00Z" },
+      "description": "25:30 on 2026-10-31 is 01:30 on 1 November, which happens twice in New York: the first, EDT, is used."
+    },
+    {
+      "id": "0.2/jumuah-cancel",
+      "file": "cases/0.2/jumuah-cancel.json",
+      "version": "0.2",
+      "rule": "jumuah-cancel-alone",
+      "outcome": "accept",
+      "description": "No Jumu'ah on 2026-12-25; the regular schedule on other Fridays."
+    },
+    {
+      "id": "0.2/coverage-ok",
+      "file": "cases/0.2/coverage-ok.json",
+      "version": "0.2",
+      "rule": "days-coverage",
+      "outcome": "accept",
+      "now": "2026-12-10T12:00:00Z",
+      "description": "Covers today and the next 13 days."
+    },
+    {
+      "id": "0.2/coverage-short",
+      "file": "cases/0.2/coverage-short.json",
+      "version": "0.2",
+      "rule": "days-coverage",
+      "outcome": "warn",
+      "now": "2026-12-10T12:00:00Z",
+      "description": "Covers only 3 days from today."
+    },
+    {
+      "id": "0.2/coverage-ended",
+      "file": "cases/0.2/coverage-ended.json",
+      "version": "0.2",
+      "rule": "feed-ended",
+      "outcome": "warn",
+      "now": "2026-12-14T12:00:00Z",
+      "description": "The last date, 2026-12-12, is before today."
+    },
+    {
+      "id": "0.2/coverage-today-local",
+      "file": "cases/0.2/coverage-today-local.json",
+      "version": "0.2",
+      "rule": "days-coverage",
+      "outcome": "warn",
+      "now": "2026-12-13T03:00:00Z",
+      "description": "It is already 13 December in UTC, but still 12 December in New York: the feed has not ended."
+    },
+    {
+      "id": "0.2/late-fajr",
+      "file": "cases/0.2/late-fajr.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Only maghrib, isha and special times may be after midnight."
+    },
+    {
+      "id": "0.2/late-jumuah",
+      "file": "cases/0.2/late-jumuah.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Jumu'ah times are 00:00 to 23:59."
+    },
+    {
+      "id": "0.2/late-30",
+      "file": "cases/0.2/late-30.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A time after midnight goes up to 29:59."
+    },
+    {
+      "id": "0.2/additional-with-null",
+      "file": "cases/0.2/additional-with-null.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "No main congregation, so no additional ones."
+    },
+    {
+      "id": "0.2/additional-six",
+      "file": "cases/0.2/additional-six.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "At most 5 additional congregations."
+    },
+    {
+      "id": "0.2/jumuah-cancel-no-date",
+      "file": "cases/0.2/jumuah-cancel-no-date.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A cancellation needs a date."
+    },
+    {
+      "id": "0.2/jumuah-cancel-with-iqamah",
+      "file": "cases/0.2/jumuah-cancel-with-iqamah.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A cancellation has no iqamah."
+    },
+    {
+      "id": "0.2/trailing-newline",
+      "file": "cases/0.2/trailing-newline.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A time with a trailing newline. In Python, `re.search(\"^...$\")` accepts it: use `re.fullmatch`."
+    },
+    {
+      "id": "0.2/misspelled-additional",
+      "file": "cases/0.2/misspelled-additional.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`additonal`: an unknown field."
+    },
+    {
+      "id": "0.2/unknown-version",
+      "file": "cases/0.2/unknown-version.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A version the consumer has no schema for."
+    },
+    {
+      "id": "0.2/bom",
+      "file": "cases/0.2/bom.json",
+      "version": "0.2",
+      "rule": "json-utf8",
+      "outcome": "reject",
+      "description": "Starts with a UTF-8 byte order mark."
+    },
+    {
+      "id": "0.2/invalid-utf8",
+      "file": "cases/0.2/invalid-utf8.json",
+      "version": "0.2",
+      "rule": "json-utf8",
+      "outcome": "reject",
+      "description": "A byte (0xFF) that is not UTF-8, in `masjid.name`."
+    },
+    {
+      "id": "0.2/duplicate-key",
+      "file": "cases/0.2/duplicate-key.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "Fajr has two `iqamah` members. Parsers disagree on which one wins."
+    },
+    {
+      "id": "0.2/duplicate-key-top",
+      "file": "cases/0.2/duplicate-key-top.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "Two `masjid` members."
+    },
+    {
+      "id": "0.2/lone-surrogate",
+      "file": "cases/0.2/lone-surrogate.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A string with an unpaired surrogate escape, `\\ud800`."
+    },
+    {
+      "id": "0.2/oversize",
+      "file": "cases/0.2/oversize.json",
+      "version": "0.2",
+      "rule": "size-limit",
+      "outcome": "reject",
+      "pad": 1048577,
+      "description": "Padded with spaces to 1,048,577 bytes: one byte over 1 MiB."
+    },
+    {
+      "id": "0.2/size-at-limit",
+      "file": "cases/0.2/size-at-limit.json",
+      "version": "0.2",
+      "rule": "size-limit",
+      "outcome": "accept",
+      "pad": 1048576,
+      "description": "Padded with spaces to exactly 1 MiB (1,048,576 bytes)."
+    },
+    {
+      "id": "0.2/timezone-unknown",
+      "file": "cases/0.2/timezone-unknown.json",
+      "version": "0.2",
+      "rule": "timezone-known",
+      "outcome": "reject",
+      "description": "Not in the IANA time zone database."
+    },
+    {
+      "id": "0.2/timezone-case",
+      "file": "cases/0.2/timezone-case.json",
+      "version": "0.2",
+      "rule": "timezone-known",
+      "outcome": "reject",
+      "description": "Time zone names are case-sensitive."
+    },
+    {
+      "id": "0.2/timezone-link",
+      "file": "cases/0.2/timezone-link.json",
+      "version": "0.2",
+      "rule": "timezone-known",
+      "outcome": "accept",
+      "description": "A link name in the database is allowed."
+    },
+    {
+      "id": "0.2/date-february-30",
+      "file": "cases/0.2/date-february-30.json",
+      "version": "0.2",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "2026-02-30 does not exist."
+    },
+    {
+      "id": "0.2/date-special-april-31",
+      "file": "cases/0.2/date-special-april-31.json",
+      "version": "0.2",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "2026-04-31 does not exist."
+    },
+    {
+      "id": "0.2/date-leap-day",
+      "file": "cases/0.2/date-leap-day.json",
+      "version": "0.2",
+      "rule": "date-exists",
+      "outcome": "accept",
+      "description": "2028 is a leap year."
+    },
+    {
+      "id": "0.2/days-out-of-order",
+      "file": "cases/0.2/days-out-of-order.json",
+      "version": "0.2",
+      "rule": "days-order",
+      "outcome": "reject",
+      "description": "Dates must ascend."
+    },
+    {
+      "id": "0.2/days-duplicate-date",
+      "file": "cases/0.2/days-duplicate-date.json",
+      "version": "0.2",
+      "rule": "days-order",
+      "outcome": "reject",
+      "description": "The same date twice: which Fajr is right?"
+    },
+    {
+      "id": "0.2/iqamah-before-adhan",
+      "file": "cases/0.2/iqamah-before-adhan.json",
+      "version": "0.2",
+      "rule": "iqamah-after-adhan",
+      "outcome": "drop",
+      "drop": ["/days/0/fajr"],
+      "description": "Fajr iqamah before its adhan: the prayer is dropped."
+    },
+    {
+      "id": "0.2/additional-before-adhan",
+      "file": "cases/0.2/additional-before-adhan.json",
+      "version": "0.2",
+      "rule": "iqamah-after-adhan",
+      "outcome": "drop",
+      "drop": ["/days/0/dhuhr/additional/0"],
+      "description": "One additional congregation before the adhan: only it is dropped."
+    },
+    {
+      "id": "0.2/late-isha-before-adhan",
+      "file": "cases/0.2/late-isha-before-adhan.json",
+      "version": "0.2",
+      "rule": "iqamah-after-adhan",
+      "outcome": "drop",
+      "drop": ["/days/0/isha"],
+      "description": "00:10 is at the start of the date, before the 23:50 adhan: it should be 24:10."
+    },
+    {
+      "id": "0.2/jumuah-not-friday",
+      "file": "cases/0.2/jumuah-not-friday.json",
+      "version": "0.2",
+      "rule": "jumuah-friday",
+      "outcome": "drop",
+      "drop": ["/jumuah/1"],
+      "description": "2026-12-10 is a Thursday."
+    },
+    {
+      "id": "0.2/jumuah-cancel-with-others",
+      "file": "cases/0.2/jumuah-cancel-with-others.json",
+      "version": "0.2",
+      "rule": "jumuah-cancel-alone",
+      "outcome": "drop",
+      "drop": ["/jumuah/1", "/jumuah/2"],
+      "description": "Jumu'ah both cancelled and held on 2026-12-25: both entries are dropped."
+    },
+    {
+      "id": "0.2/isha-written-early",
+      "file": "cases/0.2/isha-written-early.json",
+      "version": "0.2",
+      "rule": "late-times-written",
+      "outcome": "warn",
+      "description": "Isha at 00:30 is at the start of the date. After midnight is written 24:30."
+    },
+    {
+      "id": "0.2/additional-written-early",
+      "file": "cases/0.2/additional-written-early.json",
+      "version": "0.2",
+      "rule": "late-times-written",
+      "outcome": "warn",
+      "description": "An additional Isha at 00:30, at the start of the date."
+    }
+  ]
+}
