@@ -1,5 +1,7 @@
 # Open Iqamah
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/openiqamah/openiqamah/badge)](https://scorecard.dev/viewer/?uri=github.com/openiqamah/openiqamah)
+
 An open format for masjid iqamah times: one JSON file a masjid publishes on its own website, which any app, website,
 TV screen or vendor can read.
 
