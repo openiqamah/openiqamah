@@ -1,6 +1,7 @@
 # Open Iqamah 0.1
 
-**Status: draft.** Anything may change before 1.0. Comments and changes are welcome as issues and pull requests.
+**Status:** draft, released 2026-12-07. This version will not change: changes to the format come as new versions
+(§7). Comments and changes are welcome as issues and pull requests.
 
 ## 1. Purpose
 
@@ -136,7 +137,7 @@ Every string is plain text. Producers MUST NOT put markup in it; consumers MUST 
   keep the last valid copy.
 - Treat an `iqamah` earlier than its `adhan` as an error for that prayer and do not show it.
 - Fetch no more often than `Cache-Control` allows, and send `If-None-Match` or `If-Modified-Since`.
-- Reject a version you do not support. Before 1.0, any version may change the format.
+- Reject a version you do not support. Before 1.0, a new version may change the format in any way (§7).
 
 ## 5. Security considerations
 
@@ -170,9 +171,18 @@ someone link a feed to a masjid SHOULD check that the feed's host is that masjid
 
 ## 7. Versioning
 
-`openiqamah` holds the version. Each version's schema is published at `https://openiqamah.org/schema/<version>.json`.
-Before 1.0, any version may change the format. From 1.0, versions follow Semantic Versioning: a minor version only
-adds optional fields.
+`openiqamah` holds the version. Each version has a release date, a schema and a text:
+
+| Version | Released   | Schema                                   | Text                                                                    |
+| ------- | ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |
+| 0.1     | 2026-12-07 | `https://openiqamah.org/schema/0.1.json` | [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md) |
+
+- A released version never changes. Its schema stays published at its URL, byte for byte, and its text stays at its
+  tag. Producers and consumers can pin a version and keep working.
+- Any change to the format, before 1.0 too, is released as a new version with its own schema. Older versions stay
+  published.
+- Before 1.0, a new version may change the format in any way. From 1.0, versions follow Semantic Versioning: a minor
+  version only adds optional fields.
 
 ## 8. Mapping from SalahAPI 1.0
 

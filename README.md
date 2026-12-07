@@ -6,7 +6,8 @@ TV screen or vendor can read.
 Adhan times can be calculated anywhere. Iqamah times can't: each masjid decides them. Open Iqamah gives every masjid
 one place to publish them, and every app one way to read them, whichever vendor or process the masjid uses.
 
-**Status:** draft 0.1. Expect changes before 1.0.
+**Status:** draft 0.1, released 2026-12-07. 0.1 will not change; expect new versions before 1.0, each at
+its own permanent URL ([versioning](SPEC.md#7-versioning)).
 
 ## For a masjid's website volunteer
 
