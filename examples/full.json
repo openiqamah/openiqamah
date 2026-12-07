@@ -1,0 +1,53 @@
+{
+  "openiqamah": "0.1",
+  "masjid": {
+    "name": "Example Masjid",
+    "timezone": "America/New_York",
+    "website": "https://masjid.example.org",
+    "address": "123 Main Street, Anytown, NJ 00000",
+    "latitude": 40.5,
+    "longitude": -74.5
+  },
+  "updatedAt": "2026-12-07T15:00:00Z",
+  "calculation": { "method": "ISNA", "asr": "hanafi" },
+  "days": [
+    {
+      "date": "2026-12-10",
+      "sunrise": "07:10",
+      "fajr": { "adhan": "05:48", "iqamah": "06:15" },
+      "dhuhr": { "adhan": "11:51", "iqamah": "13:15" },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" }
+    },
+    {
+      "date": "2026-12-11",
+      "sunrise": "07:11",
+      "fajr": { "adhan": "05:49", "iqamah": "06:15" },
+      "dhuhr": { "adhan": "11:52", "iqamah": null },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" },
+      "note": "No Dhuhr congregation on Fridays; see Jumu'ah."
+    },
+    {
+      "date": "2026-12-12",
+      "sunrise": "07:12",
+      "fajr": { "adhan": "05:49", "iqamah": "06:30" },
+      "dhuhr": { "adhan": "11:52", "iqamah": "13:15" },
+      "asr": { "adhan": "14:51", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:53", "iqamah": "20:00" }
+    }
+  ],
+  "jumuah": [
+    { "khutbah": "12:30", "iqamah": "13:00", "language": "en", "location": "Main hall" },
+    { "khutbah": "13:30", "iqamah": "14:00", "language": "en", "location": "Main hall" },
+    { "date": "2026-12-11", "khutbah": "12:30", "iqamah": "13:00", "khateeb": "Resident Imam", "language": "en", "location": "Main hall" },
+    { "date": "2026-12-11", "khutbah": "13:30", "iqamah": "14:00", "khateeb": "Guest Khateeb", "language": "ar", "location": "Main hall", "note": "Khutbah in Arabic with an English summary." }
+  ],
+  "special": [
+    { "date": "2026-12-12", "name": "Salat al-Istisqa (prayer for rain)", "times": ["10:00"], "location": "Parking lot" }
+  ],
+  "x-example-org": { "feedOwner": "Example Masjid board" }
+}
