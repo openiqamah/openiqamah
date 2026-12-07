@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>CSV to feed · Open Iqamah</title>
+<meta name="description" content="Turn a CSV of prayer times into an Open Iqamah feed, in your browser.">
+<link rel="stylesheet" href="/assets/tools.css">
+<script type="module" src="/convert/convert.js"></script>
+</head>
+<body>
+<main>
+  <p class="crumbs"><a href="/">Open Iqamah</a></p>
+  <h1>CSV to feed</h1>
+  <p class="lead">Turns a spreadsheet of daily times into a feed you can publish at <code>/.well-known/iqamah.json</code>.
+    It runs in your browser: nothing is uploaded.</p>
+  <noscript><p class="error">The converter needs JavaScript.</p></noscript>
+
+  <h2>1. Your times</h2>
+  <p>A CSV file with a first line of column names, as <a href="https://github.com/salahapi/salahapi-specification">SalahAPI</a>
+    publishes it (SPEC §8). Any of the time columns can be left out or empty.</p>
+  <pre><code>day,fajr_athan,fajr_iqama,sunrise,dhuhr_athan,dhuhr_iqama,asr_athan,asr_iqama,maghrib_athan,maghrib_iqama,isha_athan,isha_iqama
+2026-12-11,05:49,06:15,07:11,11:52,12:30,14:20,14:45,16:31,16:36,17:52,20:00</code></pre>
+  <p class="hint">Times can be <code>17:52</code>, <code>17:52:00</code> or <code>5:52 PM</code>. A Maghrib or Isha time
+    after midnight, such as <code>00:15</code>, is written <code>24:15</code> in the feed.</p>
+
+  <div class="field">
+    <label for="file">Upload a CSV file</label>
+    <input id="file" type="file" accept=".csv,text/csv,text/plain">
+  </div>
+  <div class="field">
+    <label for="csv">Or paste it</label>
+    <textarea id="csv" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+  <div class="field">
+    <label for="date-format">Dates are written</label>
+    <select id="date-format">
+      <option value="YYYY-MM-DD">2026-12-31 (YYYY-MM-DD)</option>
+      <option value="MM/DD/YYYY">12/31/2026 (month first)</option>
+      <option value="DD/MM/YYYY">31/12/2026 (day first)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label><input id="future" type="checkbox" checked> Leave out dates before today</label>
+    <p class="hint">A feed should list today and later; apps don't need past days.</p>
+  </div>
+
+  <h2>2. Your masjid</h2>
+  <div class="grid">
+    <div class="field">
+      <label for="name">Name</label>
+      <input id="name" autocomplete="organization">
+    </div>
+    <div class="field">
+      <label for="timezone">Time zone</label>
+      <input id="timezone" list="timezones" spellcheck="false" placeholder="America/New_York">
+      <datalist id="timezones"></datalist>
+    </div>
+    <div class="field">
+      <label for="website">Website <span class="muted">(optional)</span></label>
+      <input id="website" type="url" placeholder="https://masjid.example" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="address">Address <span class="muted">(optional)</span></label>
+      <input id="address" autocomplete="street-address">
+    </div>
+    <div class="field">
+      <label for="jumuah">Jumu'ah khutbah times <span class="muted">(optional)</span></label>
+      <input id="jumuah" placeholder="13:15, 14:15" spellcheck="false">
+      <p class="hint">Every Friday, one per congregation.</p>
+    </div>
+  </div>
+
+  <button id="convert" type="button" class="primary">Make the feed</button>
+  <p id="status" role="status"></p>
+  <ul id="problems" class="problems"></ul>
+
+  <div id="result" hidden>
+    <h2>3. Your feed</h2>
+    <div class="row">
+      <button id="download" type="button" class="primary">Download iqamah.json</button>
+      <button id="copy" type="button">Copy</button>
+    </div>
+    <div class="field">
+      <label for="output">iqamah.json</label>
+      <textarea id="output" readonly spellcheck="false"></textarea>
+    </div>
+    <p>Publish it at <code>/.well-known/iqamah.json</code> on your website: see <a href="/publish/">how to publish</a>.
+      Then check it is served right with the <a href="/validator/">validator</a>.</p>
+    <div id="report"></div>
+  </div>
+</main>
+</body>
+</html>

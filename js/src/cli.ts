@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// openiqamah validate <file|https URL> [--now <RFC 3339 time>] [--json]
+
+import { readFileSync } from 'node:fs';
+import { checkFeed, oldestVersion } from './index.js';
+import { FetchError, fetchFeed } from './fetch.js';
+import type { CheckResult, Problem } from './types.js';
+
+const USAGE = `Usage: openiqamah validate <file | https URL> [--now <time>] [--json]
+
+Checks an Open Iqamah feed as SPEC section 4.3 says. Exit status: 0 when the feed can be used as it is,
+1 when it is rejected or items are dropped, 2 for a usage error or a failed fetch.
+
+  --now <time>  The current time (RFC 3339), to check the dates the feed covers. Default: now.
+  --json        Print the result as JSON.`;
+
+async function main(args: string[]): Promise<number> {
+  const [command, target, ...rest] = args;
+  if (command !== 'validate' || !target || target.startsWith('-')) {
+    console.error(USAGE);
+    return 2;
+  }
+  let now: string | undefined = new Date().toISOString();
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--json') json = true;
+    else if (rest[i] === '--now' && rest[i + 1] && !Number.isNaN(Date.parse(rest[i + 1] as string))) now = rest[++i];
+    else {
+      console.error(USAGE);
+      return 2;
+    }
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = /^https?:\/\//i.test(target) ? (await fetchFeed(target)).bytes : readFileSync(target);
+  } catch (e) {
+    if (e instanceof FetchError && e.rule === 'size-limit') {
+      const rejected = { rule: 'size-limit', path: '', message: e.message };
+      return report(target, { accepted: false, rejected, schemaErrors: [], dropped: [], warnings: [], unknownJumuahDates: [] }, json, undefined);
+    }
+    console.error(`${target}: ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+  const result = checkFeed(bytes, now === undefined ? {} : { now });
+  return report(target, result, json, result.accepted ? oldestVersion(bytes) : undefined);
+}
+
+function report(target: string, result: CheckResult, json: boolean, oldest: string | undefined): number {
+  const status = result.accepted && result.dropped.length === 0 ? 0 : 1;
+  if (json) {
+    const { feed: _feed, ...rest } = result;
+    console.log(JSON.stringify({ target, ...rest, ...(oldest ? { oldestVersion: oldest } : {}) }, null, 2));
+    return status;
+  }
+  const line = (kind: string, p: Problem) => console.log(`  ${kind} [${p.rule}] ${p.path ? `${p.path}: ` : ''}${p.message}`);
+  if (!result.accepted && result.rejected) {
+    console.log(`${target}: rejected`);
+    if (result.schemaErrors.length) for (const p of result.schemaErrors) line('error', p);
+    else line('error', result.rejected);
+    return status;
+  }
+  console.log(`${target}: ${status === 0 ? 'valid' : 'usable, with items dropped'} (version ${result.version})`);
+  for (const p of result.dropped) line('dropped', p);
+  for (const p of result.warnings) line('warning', p);
+  if (oldest && oldest !== result.version) console.log(`  note: the feed is also valid as version ${oldest}; declaring it lets older consumers read it (rule oldest-version).`);
+  return status;
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e);
+    process.exit(2);
+  },
+);

@@ -1,0 +1,102 @@
+name: directory
+
+# Checks site/directory.json and the feeds of the websites it lists (directory/check.mjs).
+# - On a pull request: the file, and each website the pull request adds. This job runs the pull request's code, so
+#   it can't write anything; the "directory comment" workflow posts its results on the pull request.
+# - After a change on main, and weekly: every website. One issue lists the websites without a usable feed. Nothing is
+#   removed automatically: a maintainer asks the masjid first.
+
+on:
+  pull_request:
+    paths: [site/directory.json, directory/**, js/src/**]
+  push:
+    branches: [main]
+    paths: [site/directory.json]
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # HEAD^1 is the pull request's base
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build the library
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build --workspace js
+      - name: The checker's own tests pass
+        run: node --test directory/check.test.mjs
+      - name: Check the directory
+        env:
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          out="$RUNNER_TEMP/results"
+          mkdir -p "$out"
+          if [ "$EVENT" = pull_request ]; then
+            echo "$PR" > "$out/pr.txt"
+            node directory/check.mjs --since HEAD^1 --json "$out/results.json" --markdown "$GITHUB_STEP_SUMMARY"
+          else
+            node directory/check.mjs --json "$out/results.json" --markdown "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: directory-results
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    needs: check
+    if: always() && github.event_name != 'pull_request' && needs.check.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: directory-results
+          path: ${{ runner.temp }}/results
+      - name: One issue lists the websites without a usable feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          results="$RUNNER_TEMP/results/results.json"
+          title="Directory: websites without a usable feed"
+          failing=$(jq '[.results[] | select(.ok != true)] | length' "$results")
+          number=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ "$failing" -gt 0 ]; then
+            {
+              echo "The check of [\`site/directory.json\`](https://github.com/$GITHUB_REPOSITORY/blob/main/site/directory.json) found no usable feed for these websites."
+              echo "Nothing is removed automatically: ask the masjid, and remove the website if its feed is gone for good."
+              echo
+              node directory/render.mjs "$results" --failing
+              echo
+              echo "Checked $(date -u +%Y-%m-%d) by the \`directory\` workflow, which updates this issue each week and closes it when every website passes."
+            } > "$RUNNER_TEMP/body.md"
+            if [ -n "$number" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+            else
+              gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+            fi
+          elif [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="Every website in the directory has a usable feed again." > /dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=closed > /dev/null
+          fi

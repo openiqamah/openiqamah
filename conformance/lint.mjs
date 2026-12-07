@@ -1,0 +1,104 @@
+// Checks the conformance suite itself: the manifest against SPEC.md, the case files and the schemas.
+// It does not run the cases' semantic rules: an implementation does that (see README.md).
+// Run from anywhere: node conformance/lint.mjs
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Ajv2020 from 'ajv/dist/2020.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+const errors = [];
+const fail = (message) => errors.push(message);
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+
+// Rules: Appendix A of SPEC.md, and every [`id`] in the text before it.
+const spec = readFileSync(join(root, 'SPEC.md'), 'utf8');
+const appendixAt = spec.indexOf('## Appendix A. Rules');
+if (appendixAt < 0) throw new Error('SPEC.md has no "## Appendix A. Rules"');
+const rules = new Map();
+for (const [, id, appliesTo, outcome] of spec.slice(appendixAt).matchAll(/^\| `([a-z0-9-]+)` +\| [0-9.]+ +\| (\w+) +\| (\w*) +\|$/gm)) {
+  if (rules.has(id)) fail(`Appendix A lists ${id} twice`);
+  rules.set(id, { appliesTo, outcome });
+}
+const inText = new Set([...spec.slice(0, appendixAt).matchAll(/\[`([a-z0-9-]+)`\]/g)].map((m) => m[1]));
+for (const id of inText) if (!rules.has(id)) fail(`SPEC.md uses [${id}], which Appendix A does not list`);
+for (const id of rules.keys()) if (!inText.has(id)) fail(`Appendix A lists ${id}, which SPEC.md does not use`);
+
+// The manifest's own shape.
+const ajv = new Ajv2020({ strict: true, allErrors: true });
+const manifest = readJson(join(here, 'manifest.json'));
+const validManifest = ajv.compile(readJson(join(here, 'manifest.schema.json')));
+if (!validManifest(manifest)) fail(`manifest.json: ${ajv.errorsText(validManifest.errors)}`);
+
+// The schema of each version: released, or the draft.
+const schemas = { '0.1': 'site/schema/0.1.json', '0.2': 'site/draft/0.2.json' };
+const validators = Object.fromEntries(
+  Object.entries(schemas).map(([version, path]) => [version, ajv.compile(readJson(join(root, path)))]),
+);
+
+const names = readFileSync(join(here, manifest.tzdb.names), 'utf8').split('\n').filter(Boolean);
+if (names.join('\n') !== [...new Set(names)].sort().join('\n')) fail(`${manifest.tzdb.names} must be sorted and unique`);
+
+// Rules a schema validator can't see: the document has to be parsed byte by byte.
+const parseRules = new Set(['json-utf8', 'json-ijson']);
+const pointer = (doc, path) =>
+  path.slice(1).split('/').reduce((node, key) => (node == null ? undefined : node[key.replace(/~1/g, '/').replace(/~0/g, '~')]), doc);
+
+const ids = new Set();
+const used = new Set();
+for (const c of manifest.cases ?? []) {
+  const where = `case ${c.id}`;
+  if (ids.has(c.id)) fail(`${where}: duplicate id`);
+  ids.add(c.id);
+  const file = join(here, c.file);
+  used.add(relative(here, file));
+  if (c.file.startsWith('cases/') && c.file !== `cases/${c.id}.json`) fail(`${where}: file should be cases/${c.id}.json`);
+  if (!c.id.startsWith(`${c.version}/`)) fail(`${where}: id should start with its version, ${c.version}/`);
+  if (!(c.version in schemas)) fail(`${where}: no schema for version ${c.version}`);
+
+  const rule = rules.get(c.rule);
+  if (!rule) { fail(`${where}: rule ${c.rule} is not in SPEC.md Appendix A`); continue; }
+  if (rule.appliesTo !== 'document') fail(`${where}: rule ${c.rule} applies to the ${rule.appliesTo}, not a document`);
+  if (c.outcome !== 'accept' && c.outcome !== rule.outcome) fail(`${where}: ${c.rule}'s outcome is ${rule.outcome || 'none'}, not ${c.outcome}`);
+  if (c.pad !== undefined && c.rule !== 'size-limit') fail(`${where}: only size-limit cases are padded`);
+  if (['feed-ended', 'days-coverage'].includes(c.rule) && !c.now) fail(`${where}: ${c.rule} needs "now"`);
+
+  let raw;
+  try { raw = readFileSync(file); } catch { fail(`${where}: ${c.file} does not exist`); continue; }
+  if (parseRules.has(c.rule)) continue;
+  let doc;
+  try { doc = JSON.parse(raw.toString('utf8')); } catch (e) { fail(`${where}: not JSON: ${e.message}`); continue; }
+
+  const validate = validators[c.version];
+  const shouldFail = c.rule === 'schema-valid' && c.outcome === 'reject';
+  if (validate && validate(doc) === shouldFail) {
+    fail(`${where}: the ${c.version} schema ${shouldFail ? 'accepts' : 'rejects'} it${shouldFail ? '' : `: ${ajv.errorsText(validate.errors)}`}`);
+  }
+  for (const path of [...(c.drop ?? []), ...Object.keys(c.instants ?? {})]) {
+    if (pointer(doc, path) === undefined) fail(`${where}: ${path} is not in the document`);
+  }
+  // 0.2 reads every 0.1 feed: the same document, declaring 0.2, is valid against the 0.2 schema.
+  if (c.version === '0.1' && c.outcome !== 'reject' && !validators['0.2']({ ...doc, openiqamah: '0.2' })) {
+    fail(`${where}: as 0.2, the 0.2 schema rejects it: ${ajv.errorsText(validators['0.2'].errors)}`);
+  }
+}
+
+for (const [id, rule] of rules) {
+  if (rule.appliesTo === 'document' && !manifest.cases.some((c) => c.rule === id)) fail(`rule ${id} has no case`);
+}
+for (const version of Object.keys(schemas)) {
+  for (const outcome of ['accept', 'reject']) {
+    if (!manifest.cases.some((c) => c.version === version && c.outcome === outcome)) fail(`no ${outcome} case for ${version}`);
+  }
+}
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+for (const file of walk(join(here, 'cases'))) {
+  if (!used.has(relative(here, file))) fail(`${relative(root, file)} is not in the manifest`);
+}
+
+if (errors.length) {
+  for (const e of errors) console.error(`::error::${e}`);
+  process.exit(1);
+}
+console.log(`${manifest.cases.length} cases, ${rules.size} rules: the suite is consistent with SPEC.md and the schemas.`);

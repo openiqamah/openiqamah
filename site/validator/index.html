@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Feed validator · Open Iqamah</title>
+<meta name="description" content="Check an Open Iqamah feed against the spec, in your browser.">
+<link rel="stylesheet" href="/assets/tools.css">
+<script type="module" src="/validator/validator.js"></script>
+</head>
+<body>
+<main>
+  <p class="crumbs"><a href="/">Open Iqamah</a></p>
+  <h1>Feed validator</h1>
+  <p class="lead">Checks a feed the way an app reads it (SPEC §4.3), with every problem named by its rule. It runs in
+    your browser: nothing you check is sent anywhere, except a URL you ask it to fetch.</p>
+  <noscript><p class="error">The validator needs JavaScript. It is also a <a href="https://github.com/openiqamah/openiqamah/tree/main/js">command-line tool</a>.</p></noscript>
+
+  <div class="field">
+    <label for="url">Fetch a feed</label>
+    <div class="row">
+      <input id="url" type="url" placeholder="https://masjid.example/.well-known/iqamah.json" spellcheck="false" autocomplete="url">
+      <button id="fetch" type="button">Fetch</button>
+    </div>
+    <p class="hint">Your browser can only read feeds that send <code>Access-Control-Allow-Origin: *</code> (rule <code>cors</code>). For others, save the file and upload it.</p>
+  </div>
+
+  <div class="field">
+    <label for="file">Or upload a file</label>
+    <input id="file" type="file" accept=".json,application/json">
+  </div>
+
+  <div class="field">
+    <label for="feed">Or paste it</label>
+    <textarea id="feed" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+
+  <details>
+    <summary>Options</summary>
+    <div class="field">
+      <label for="now">Check as of</label>
+      <input id="now" placeholder="now, or a time such as 2026-12-07T12:00:00Z" spellcheck="false">
+      <p class="hint">Whether the feed has ended or covers too few days (rules <code>feed-ended</code> and <code>days-coverage</code>) depends on the date.</p>
+    </div>
+  </details>
+
+  <button id="check" type="button" class="primary">Check</button>
+  <p id="status" role="status"></p>
+  <div id="report"></div>
+
+  <footer>The validator is the <a href="https://github.com/openiqamah/openiqamah/tree/main/js">reference implementation</a>,
+    which is also a library and a command-line tool. Rules are listed in
+    <a href="https://github.com/openiqamah/openiqamah/blob/main/SPEC.md#appendix-a-rules">SPEC Appendix A</a>. To make a
+    feed from a CSV of times, use the <a href="/convert/">converter</a>.</footer>
+</main>
+</body>
+</html>

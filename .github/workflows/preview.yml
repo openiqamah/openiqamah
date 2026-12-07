@@ -1,0 +1,54 @@
+name: preview
+
+# Tests a pull request's Cloudflare Pages preview in a browser (test/site.mjs): every page loads with no error or
+# Content Security Policy violation, the validator gets every conformance case right, and the converter works.
+# Pages builds previews only for branches of this repository, so pull requests from forks are skipped.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  site:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the Cloudflare Pages preview of this commit
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Only the Cloudflare app's own check run is trusted to name the preview.
+          query='[.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages")][0]'
+          for _ in $(seq 40); do
+            gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=Cloudflare%20Pages" --jq "$query" > "$RUNNER_TEMP/run.json"
+            state=$(jq -r '"\(.status) \(.conclusion)"' "$RUNNER_TEMP/run.json")
+            case "$state" in
+              "completed success")
+                url=$(jq -r '.output.summary' "$RUNNER_TEMP/run.json" | grep -oE 'https://[0-9a-f]{8}\.openiqamah\.pages\.dev' | head -1)
+                [ -n "$url" ] || { echo "::error::The Cloudflare Pages check run names no preview URL"; exit 1; }
+                echo "url=$url" >> "$GITHUB_OUTPUT"
+                exit 0 ;;
+              completed*) echo "::error::The Cloudflare Pages preview ended as: $state"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::Cloudflare Pages did not finish within 20 minutes"; exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install locked tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The preview works in a browser
+        env:
+          PREVIEW: ${{ steps.preview.outputs.url }}
+          CHROME_PATH: /usr/bin/google-chrome # installed on GitHub's Ubuntu runners
+        run: node test/site.mjs "$PREVIEW"

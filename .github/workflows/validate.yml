@@ -17,13 +17,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # HEAD^1 is the base: the PR's target, or main before the push
       - name: Released schemas are unchanged
-        working-directory: schema
+        working-directory: site/schema
         run: |
           sha256sum --check --strict SHA256SUMS
           # SHA256SUMS is append-only: every line released before must still be here, unchanged.
           norm() { sed -E 's/^([0-9a-f]{64}) [ *]/\1  /'; }
           git rev-parse --verify -q HEAD^1 >/dev/null || { echo "::error::No parent commit to compare with"; exit 1; }
-          { git show HEAD^1:schema/SHA256SUMS 2>/dev/null || :; } | norm > "$RUNNER_TEMP/released"
+          # Before site/ existed, the list was at schema/SHA256SUMS.
+          { git show HEAD^1:site/schema/SHA256SUMS 2>/dev/null || git show HEAD^1:schema/SHA256SUMS 2>/dev/null || :; } | norm > "$RUNNER_TEMP/released"
           norm < SHA256SUMS > "$RUNNER_TEMP/current"
           if grep -vxFf "$RUNNER_TEMP/current" "$RUNNER_TEMP/released"; then
             echo "::error::A released schema changed or was removed (line above). Release a new version instead."
@@ -31,17 +32,97 @@ jobs:
           fi
           sed -E 's/^[0-9a-f]{64}  //' "$RUNNER_TEMP/current" > "$RUNNER_TEMP/listed"
           for f in *.json; do
-            grep -qxF -- "$f" "$RUNNER_TEMP/listed" || { echo "::error::schema/$f is not in schema/SHA256SUMS: add it when you release it"; exit 1; }
+            grep -qxF -- "$f" "$RUNNER_TEMP/listed" || { echo "::error::site/schema/$f is not in site/schema/SHA256SUMS: add it when you release it"; exit 1; }
           done
+      - name: Site configuration can't change or hide released schemas
+        run: |
+          # Exactly the released schemas are cached as immutable: not SHA256SUMS, drafts or 404s.
+          sed -E 's/^[0-9a-f]{64} [ *]//' site/schema/SHA256SUMS | grep '\.json$' | sed 's|^|/schema/|' | sort > "$RUNNER_TEMP/released"
+          awk '/^[^[:space:]#]/ { path = $1 } /^[[:space:]]+Cache-Control:.*immutable/ { print path }' site/_headers | sort > "$RUNNER_TEMP/immutable"
+          diff -u "$RUNNER_TEMP/released" "$RUNNER_TEMP/immutable" || { echo "::error::site/_headers must mark exactly the released schemas as immutable"; exit 1; }
+          # Nothing may run code or redirect in front of /schema/.
+          for f in functions site/functions site/_worker.js; do
+            [ ! -e "$f" ] || { echo "::error::$f would run Pages Functions in front of the static files"; exit 1; }
+          done
+          if grep -Eq '^[[:space:]]*/(schema|\*|:)' site/_redirects; then
+            echo "::error::A rule in site/_redirects could match /schema/"; exit 1
+          fi
+          grep -qx 'pages_build_output_dir = "./site"' wrangler.toml || { echo "::error::wrangler.toml must publish ./site"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # the oldest version js/ supports
+      - name: Install locked tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Examples are valid
-        run: npx --yes ajv-cli@5.0.0 validate --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/*.json"
+        run: ajv validate --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/*.json"
       - name: Invalid examples are rejected
-        run: npx --yes ajv-cli@5.0.0 test --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/invalid/*.json" --invalid
+        run: ajv test --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/invalid/*.json" --invalid
+      - name: Draft schemas compile
+        run: |
+          for f in site/draft/*.json; do ajv compile --spec=draft2020 --strict=true -s "$f"; done
+      - name: The conformance suite matches SPEC.md and the schemas
+        run: node conformance/lint.mjs
+      - name: The generated validators match the schemas
+        run: |
+          npm run generate --workspace js
+          if [ -n "$(git status --porcelain -- js/src/generated)" ]; then
+            git status --porcelain -- js/src/generated
+            echo "::error::js/src/generated is out of date: run npm run generate --workspace js, and commit the result"; exit 1
+          fi
+      - name: The reference implementation builds and passes the conformance suite
+        run: |
+          cmp LICENSE js/LICENSE
+          npm run build --workspace js
+          npm test --workspace js
+      - name: The site's copy of the library matches the build
+        run: |
+          npm run site --workspace js
+          if [ -n "$(git status --porcelain -- site/lib)" ]; then
+            git status --porcelain -- site/lib
+            echo "::error::site/lib is out of date: run npm run build --workspace js, then npm run site --workspace js, and commit the result"; exit 1
+          fi
       - name: A reader schema reads later minor versions only
         run: |
-          t="$RUNNER_TEMP"; ajv() { npx --yes ajv-cli@5.0.0 "$@" --spec=draft2020 --strict=true -s "$t/reader.json"; }
-          jq --arg v 0.1 -f schema/reader.jq schema/0.1.json > "$t/reader.json"
-          jq '.openiqamah = "0.9" | .new = 1 | .masjid.new = 1 | .days[0].fajr.new = 1' examples/full.json > "$t/later-minor.json"
-          jq '.openiqamah = "1.0"' examples/full.json > "$t/other-major.json"
-          ajv validate -d "examples/*.json" -d "$t/later-minor.json"
-          ajv test -d "examples/invalid/*.json" -d "$t/other-major.json" --invalid
+          t="$RUNNER_TEMP"; check() { ajv "$@" --spec=draft2020 --strict=true -s "$t/reader.json"; }
+          jq --arg v 0.1 -f site/schema/reader.jq site/schema/0.1.json > "$t/reader.json"
+          jq '.openiqamah = "0.9" | .new = 1 | .masjid.new = 1 | .days[0].fajr.new = 1' site/examples/full.json > "$t/later-minor.json"
+          jq '.openiqamah = "1.0"' site/examples/full.json > "$t/other-major.json"
+          check validate -d "site/examples/*.json" -d "$t/later-minor.json"
+          check test -d "site/examples/invalid/*.json" -d "$t/other-major.json" --invalid
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"] # the oldest supported, and the newest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build the JavaScript library, to compare with
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build --workspace js
+      - name: The Python library passes the conformance suite, and agrees with the JavaScript one
+        run: |
+          python -m pip install --require-hashes --no-deps -r python/test-requirements.txt
+          PYTHONPATH=python/src python -m unittest discover -s python/tests -v
+      - name: The package builds, installs and runs
+        run: |
+          python -m pip install --require-hashes --no-deps -r python/build-requirements.txt
+          python -m build --no-isolation --outdir "$RUNNER_TEMP/dist" python
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --no-deps -r python/test-requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" install --no-deps "$RUNNER_TEMP"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          venv/bin/openiqamah validate "$GITHUB_WORKSPACE/site/examples/full.json"
+          venv/bin/python -m openiqamah validate "$GITHUB_WORKSPACE/conformance/cases/0.2/timezone-link.json" --json > out.json
+          venv/bin/python -c 'import json; assert json.load(open("out.json"))["accepted"]'

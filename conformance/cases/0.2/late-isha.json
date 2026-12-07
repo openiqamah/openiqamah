@@ -1,0 +1,15 @@
+{
+  "openiqamah": "0.2",
+  "masjid": { "name": "Example Masjid", "timezone": "Europe/London" },
+  "updatedAt": "2026-12-07T15:00:00Z",
+  "days": [
+    {
+      "date": "2026-06-21",
+      "fajr": { "adhan": "02:42", "iqamah": "03:30" },
+      "dhuhr": { "adhan": "13:04", "iqamah": "13:30" },
+      "asr": { "adhan": "17:28", "iqamah": "18:00" },
+      "maghrib": { "adhan": "21:21", "iqamah": "21:26" },
+      "isha": { "adhan": "23:25", "iqamah": "24:15", "additional": [{ "iqamah": "24:45" }] }
+    }
+  ]
+}

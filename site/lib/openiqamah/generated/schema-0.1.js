@@ -1,0 +1,1275 @@
+function ucs2length(str) {
+    let length = 0;
+    for (let pos = 0; pos < str.length; length++) {
+        const value = str.charCodeAt(pos++);
+        if (value >= 0xd800 && value <= 0xdbff && pos < str.length && (str.charCodeAt(pos) & 0xfc00) === 0xdc00)
+            pos++;
+    }
+    return length;
+}
+const schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://openiqamah.org/schema/0.1.json", "title": "Open Iqamah feed, version 0.1", "description": "A masjid's iqamah times. See SPEC.md.", "type": "object", "required": ["openiqamah", "masjid", "updatedAt", "days"], "properties": { "openiqamah": { "const": "0.1" }, "masjid": { "$ref": "#/$defs/masjid" }, "updatedAt": { "$ref": "#/$defs/dateTime" }, "calculation": { "$ref": "#/$defs/calculation" }, "days": { "type": "array", "minItems": 1, "maxItems": 400, "items": { "$ref": "#/$defs/day" } }, "jumuah": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/jumuah" } }, "special": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/special" } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false, "$defs": { "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "dateTime": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" }, "masjid": { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "type": "string", "pattern": "^https://", "maxLength": 2048 }, "address": { "type": "string", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "calculation": { "type": "object", "properties": { "method": { "type": "string", "maxLength": 50 }, "asr": { "enum": ["standard", "hanafi"] } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "prayer": { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/time" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "day": { "type": "object", "required": ["date"], "properties": { "date": { "$ref": "#/$defs/date" }, "sunrise": { "$ref": "#/$defs/time" }, "fajr": { "$ref": "#/$defs/prayer" }, "dhuhr": { "$ref": "#/$defs/prayer" }, "asr": { "$ref": "#/$defs/prayer" }, "maghrib": { "$ref": "#/$defs/prayer" }, "isha": { "$ref": "#/$defs/prayer" }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "jumuah": { "type": "object", "required": ["khutbah"], "properties": { "date": { "$ref": "#/$defs/date" }, "khutbah": { "$ref": "#/$defs/time" }, "iqamah": { "$ref": "#/$defs/time" }, "khateeb": { "type": "string", "maxLength": 200 }, "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }, "location": { "type": "string", "maxLength": 200 }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "special": { "type": "object", "required": ["date", "name", "times"], "properties": { "date": { "$ref": "#/$defs/date" }, "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "times": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/time" } }, "location": { "type": "string", "maxLength": 200 }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false } } };
+const schema32 = { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "type": "string", "pattern": "^https://", "maxLength": 2048 }, "address": { "type": "string", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+const schema33 = { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" };
+const schema34 = { "type": "object", "properties": { "method": { "type": "string", "maxLength": 50 }, "asr": { "enum": ["standard", "hanafi"] } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+const pattern4 = new RegExp("^x-", "u");
+const pattern6 = new RegExp("^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "u");
+const pattern7 = new RegExp("^https://", "u");
+const pattern8 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$", "u");
+const func1 = ucs2length;
+const schema35 = { "type": "object", "required": ["date"], "properties": { "date": { "$ref": "#/$defs/date" }, "sunrise": { "$ref": "#/$defs/time" }, "fajr": { "$ref": "#/$defs/prayer" }, "dhuhr": { "$ref": "#/$defs/prayer" }, "asr": { "$ref": "#/$defs/prayer" }, "maghrib": { "$ref": "#/$defs/prayer" }, "isha": { "$ref": "#/$defs/prayer" }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+const schema36 = { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" };
+const schema37 = { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" };
+const pattern11 = new RegExp("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$", "u");
+const pattern12 = new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$", "u");
+const schema38 = { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/time" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+function validate22(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+    let vErrors = null;
+    let errors = 0;
+    const evaluated0 = validate22.evaluated;
+    if (evaluated0.dynamicProps) {
+        evaluated0.props = undefined;
+    }
+    if (evaluated0.dynamicItems) {
+        evaluated0.items = undefined;
+    }
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (data.iqamah === undefined) {
+            const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "iqamah" }, message: "must have required property '" + "iqamah" + "'" };
+            if (vErrors === null) {
+                vErrors = [err0];
+            }
+            else {
+                vErrors.push(err0);
+            }
+            errors++;
+        }
+        for (const key0 in data) {
+            if (!(((key0 === "adhan") || (key0 === "iqamah")) || (pattern4.test(key0)))) {
+                const err1 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                    vErrors = [err1];
+                }
+                else {
+                    vErrors.push(err1);
+                }
+                errors++;
+            }
+        }
+        if (data.adhan !== undefined) {
+            let data0 = data.adhan;
+            if (typeof data0 === "string") {
+                if (!pattern12.test(data0)) {
+                    const err2 = { instancePath: instancePath + "/adhan", schemaPath: "#/$defs/time/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err2];
+                    }
+                    else {
+                        vErrors.push(err2);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err3 = { instancePath: instancePath + "/adhan", schemaPath: "#/$defs/time/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err3];
+                }
+                else {
+                    vErrors.push(err3);
+                }
+                errors++;
+            }
+        }
+        if (data.iqamah !== undefined) {
+            let data1 = data.iqamah;
+            if ((typeof data1 !== "string") && (data1 !== null)) {
+                const err4 = { instancePath: instancePath + "/iqamah", schemaPath: "#/properties/iqamah/type", keyword: "type", params: { type: schema38.properties.iqamah.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                    vErrors = [err4];
+                }
+                else {
+                    vErrors.push(err4);
+                }
+                errors++;
+            }
+            if (typeof data1 === "string") {
+                if (!pattern12.test(data1)) {
+                    const err5 = { instancePath: instancePath + "/iqamah", schemaPath: "#/properties/iqamah/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err5];
+                    }
+                    else {
+                        vErrors.push(err5);
+                    }
+                    errors++;
+                }
+            }
+        }
+    }
+    else {
+        const err6 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+            vErrors = [err6];
+        }
+        else {
+            vErrors.push(err6);
+        }
+        errors++;
+    }
+    validate22.errors = vErrors;
+    return errors === 0;
+}
+validate22.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+function validate21(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+    let vErrors = null;
+    let errors = 0;
+    const evaluated0 = validate21.evaluated;
+    if (evaluated0.dynamicProps) {
+        evaluated0.props = undefined;
+    }
+    if (evaluated0.dynamicItems) {
+        evaluated0.items = undefined;
+    }
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (data.date === undefined) {
+            const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "date" }, message: "must have required property '" + "date" + "'" };
+            if (vErrors === null) {
+                vErrors = [err0];
+            }
+            else {
+                vErrors.push(err0);
+            }
+            errors++;
+        }
+        for (const key0 in data) {
+            if (!(((((((((key0 === "date") || (key0 === "sunrise")) || (key0 === "fajr")) || (key0 === "dhuhr")) || (key0 === "asr")) || (key0 === "maghrib")) || (key0 === "isha")) || (key0 === "note")) || (pattern4.test(key0)))) {
+                const err1 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                    vErrors = [err1];
+                }
+                else {
+                    vErrors.push(err1);
+                }
+                errors++;
+            }
+        }
+        if (data.date !== undefined) {
+            let data0 = data.date;
+            if (typeof data0 === "string") {
+                if (!pattern11.test(data0)) {
+                    const err2 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, message: "must match pattern \"" + "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err2];
+                    }
+                    else {
+                        vErrors.push(err2);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err3 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err3];
+                }
+                else {
+                    vErrors.push(err3);
+                }
+                errors++;
+            }
+        }
+        if (data.sunrise !== undefined) {
+            let data1 = data.sunrise;
+            if (typeof data1 === "string") {
+                if (!pattern12.test(data1)) {
+                    const err4 = { instancePath: instancePath + "/sunrise", schemaPath: "#/$defs/time/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err4];
+                    }
+                    else {
+                        vErrors.push(err4);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err5 = { instancePath: instancePath + "/sunrise", schemaPath: "#/$defs/time/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err5];
+                }
+                else {
+                    vErrors.push(err5);
+                }
+                errors++;
+            }
+        }
+        if (data.fajr !== undefined) {
+            if (!(validate22(data.fajr, { instancePath: instancePath + "/fajr", parentData: data, parentDataProperty: "fajr", rootData, dynamicAnchors }))) {
+                vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+                errors = vErrors.length;
+            }
+        }
+        if (data.dhuhr !== undefined) {
+            if (!(validate22(data.dhuhr, { instancePath: instancePath + "/dhuhr", parentData: data, parentDataProperty: "dhuhr", rootData, dynamicAnchors }))) {
+                vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+                errors = vErrors.length;
+            }
+        }
+        if (data.asr !== undefined) {
+            if (!(validate22(data.asr, { instancePath: instancePath + "/asr", parentData: data, parentDataProperty: "asr", rootData, dynamicAnchors }))) {
+                vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+                errors = vErrors.length;
+            }
+        }
+        if (data.maghrib !== undefined) {
+            if (!(validate22(data.maghrib, { instancePath: instancePath + "/maghrib", parentData: data, parentDataProperty: "maghrib", rootData, dynamicAnchors }))) {
+                vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+                errors = vErrors.length;
+            }
+        }
+        if (data.isha !== undefined) {
+            if (!(validate22(data.isha, { instancePath: instancePath + "/isha", parentData: data, parentDataProperty: "isha", rootData, dynamicAnchors }))) {
+                vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+                errors = vErrors.length;
+            }
+        }
+        if (data.note !== undefined) {
+            let data7 = data.note;
+            if (typeof data7 === "string") {
+                if (func1(data7) > 300) {
+                    const err6 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err6];
+                    }
+                    else {
+                        vErrors.push(err6);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err7 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err7];
+                }
+                else {
+                    vErrors.push(err7);
+                }
+                errors++;
+            }
+        }
+    }
+    else {
+        const err8 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+            vErrors = [err8];
+        }
+        else {
+            vErrors.push(err8);
+        }
+        errors++;
+    }
+    validate21.errors = vErrors;
+    return errors === 0;
+}
+validate21.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+const schema40 = { "type": "object", "required": ["khutbah"], "properties": { "date": { "$ref": "#/$defs/date" }, "khutbah": { "$ref": "#/$defs/time" }, "iqamah": { "$ref": "#/$defs/time" }, "khateeb": { "type": "string", "maxLength": 200 }, "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }, "location": { "type": "string", "maxLength": 200 }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+const pattern20 = new RegExp("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", "u");
+function validate29(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+    let vErrors = null;
+    let errors = 0;
+    const evaluated0 = validate29.evaluated;
+    if (evaluated0.dynamicProps) {
+        evaluated0.props = undefined;
+    }
+    if (evaluated0.dynamicItems) {
+        evaluated0.items = undefined;
+    }
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (data.khutbah === undefined) {
+            const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "khutbah" }, message: "must have required property '" + "khutbah" + "'" };
+            if (vErrors === null) {
+                vErrors = [err0];
+            }
+            else {
+                vErrors.push(err0);
+            }
+            errors++;
+        }
+        for (const key0 in data) {
+            if (!((((((((key0 === "date") || (key0 === "khutbah")) || (key0 === "iqamah")) || (key0 === "khateeb")) || (key0 === "language")) || (key0 === "location")) || (key0 === "note")) || (pattern4.test(key0)))) {
+                const err1 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                    vErrors = [err1];
+                }
+                else {
+                    vErrors.push(err1);
+                }
+                errors++;
+            }
+        }
+        if (data.date !== undefined) {
+            let data0 = data.date;
+            if (typeof data0 === "string") {
+                if (!pattern11.test(data0)) {
+                    const err2 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, message: "must match pattern \"" + "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err2];
+                    }
+                    else {
+                        vErrors.push(err2);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err3 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err3];
+                }
+                else {
+                    vErrors.push(err3);
+                }
+                errors++;
+            }
+        }
+        if (data.khutbah !== undefined) {
+            let data1 = data.khutbah;
+            if (typeof data1 === "string") {
+                if (!pattern12.test(data1)) {
+                    const err4 = { instancePath: instancePath + "/khutbah", schemaPath: "#/$defs/time/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err4];
+                    }
+                    else {
+                        vErrors.push(err4);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err5 = { instancePath: instancePath + "/khutbah", schemaPath: "#/$defs/time/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err5];
+                }
+                else {
+                    vErrors.push(err5);
+                }
+                errors++;
+            }
+        }
+        if (data.iqamah !== undefined) {
+            let data2 = data.iqamah;
+            if (typeof data2 === "string") {
+                if (!pattern12.test(data2)) {
+                    const err6 = { instancePath: instancePath + "/iqamah", schemaPath: "#/$defs/time/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err6];
+                    }
+                    else {
+                        vErrors.push(err6);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err7 = { instancePath: instancePath + "/iqamah", schemaPath: "#/$defs/time/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err7];
+                }
+                else {
+                    vErrors.push(err7);
+                }
+                errors++;
+            }
+        }
+        if (data.khateeb !== undefined) {
+            let data3 = data.khateeb;
+            if (typeof data3 === "string") {
+                if (func1(data3) > 200) {
+                    const err8 = { instancePath: instancePath + "/khateeb", schemaPath: "#/properties/khateeb/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err8];
+                    }
+                    else {
+                        vErrors.push(err8);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err9 = { instancePath: instancePath + "/khateeb", schemaPath: "#/properties/khateeb/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err9];
+                }
+                else {
+                    vErrors.push(err9);
+                }
+                errors++;
+            }
+        }
+        if (data.language !== undefined) {
+            let data4 = data.language;
+            if (typeof data4 === "string") {
+                if (!pattern20.test(data4)) {
+                    const err10 = { instancePath: instancePath + "/language", schemaPath: "#/properties/language/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }, message: "must match pattern \"" + "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err10];
+                    }
+                    else {
+                        vErrors.push(err10);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err11 = { instancePath: instancePath + "/language", schemaPath: "#/properties/language/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err11];
+                }
+                else {
+                    vErrors.push(err11);
+                }
+                errors++;
+            }
+        }
+        if (data.location !== undefined) {
+            let data5 = data.location;
+            if (typeof data5 === "string") {
+                if (func1(data5) > 200) {
+                    const err12 = { instancePath: instancePath + "/location", schemaPath: "#/properties/location/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err12];
+                    }
+                    else {
+                        vErrors.push(err12);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err13 = { instancePath: instancePath + "/location", schemaPath: "#/properties/location/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err13];
+                }
+                else {
+                    vErrors.push(err13);
+                }
+                errors++;
+            }
+        }
+        if (data.note !== undefined) {
+            let data6 = data.note;
+            if (typeof data6 === "string") {
+                if (func1(data6) > 300) {
+                    const err14 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err14];
+                    }
+                    else {
+                        vErrors.push(err14);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err15 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err15];
+                }
+                else {
+                    vErrors.push(err15);
+                }
+                errors++;
+            }
+        }
+    }
+    else {
+        const err16 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+            vErrors = [err16];
+        }
+        else {
+            vErrors.push(err16);
+        }
+        errors++;
+    }
+    validate29.errors = vErrors;
+    return errors === 0;
+}
+validate29.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+const schema44 = { "type": "object", "required": ["date", "name", "times"], "properties": { "date": { "$ref": "#/$defs/date" }, "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "times": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/time" } }, "location": { "type": "string", "maxLength": 200 }, "note": { "type": "string", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+function validate31(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+    let vErrors = null;
+    let errors = 0;
+    const evaluated0 = validate31.evaluated;
+    if (evaluated0.dynamicProps) {
+        evaluated0.props = undefined;
+    }
+    if (evaluated0.dynamicItems) {
+        evaluated0.items = undefined;
+    }
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (data.date === undefined) {
+            const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "date" }, message: "must have required property '" + "date" + "'" };
+            if (vErrors === null) {
+                vErrors = [err0];
+            }
+            else {
+                vErrors.push(err0);
+            }
+            errors++;
+        }
+        if (data.name === undefined) {
+            const err1 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property '" + "name" + "'" };
+            if (vErrors === null) {
+                vErrors = [err1];
+            }
+            else {
+                vErrors.push(err1);
+            }
+            errors++;
+        }
+        if (data.times === undefined) {
+            const err2 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "times" }, message: "must have required property '" + "times" + "'" };
+            if (vErrors === null) {
+                vErrors = [err2];
+            }
+            else {
+                vErrors.push(err2);
+            }
+            errors++;
+        }
+        for (const key0 in data) {
+            if (!((((((key0 === "date") || (key0 === "name")) || (key0 === "times")) || (key0 === "location")) || (key0 === "note")) || (pattern4.test(key0)))) {
+                const err3 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                    vErrors = [err3];
+                }
+                else {
+                    vErrors.push(err3);
+                }
+                errors++;
+            }
+        }
+        if (data.date !== undefined) {
+            let data0 = data.date;
+            if (typeof data0 === "string") {
+                if (!pattern11.test(data0)) {
+                    const err4 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, message: "must match pattern \"" + "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err4];
+                    }
+                    else {
+                        vErrors.push(err4);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err5 = { instancePath: instancePath + "/date", schemaPath: "#/$defs/date/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err5];
+                }
+                else {
+                    vErrors.push(err5);
+                }
+                errors++;
+            }
+        }
+        if (data.name !== undefined) {
+            let data1 = data.name;
+            if (typeof data1 === "string") {
+                if (func1(data1) > 100) {
+                    const err6 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/maxLength", keyword: "maxLength", params: { limit: 100 }, message: "must NOT have more than 100 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err6];
+                    }
+                    else {
+                        vErrors.push(err6);
+                    }
+                    errors++;
+                }
+                if (func1(data1) < 1) {
+                    const err7 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err7];
+                    }
+                    else {
+                        vErrors.push(err7);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err8 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err8];
+                }
+                else {
+                    vErrors.push(err8);
+                }
+                errors++;
+            }
+        }
+        if (data.times !== undefined) {
+            let data2 = data.times;
+            if (Array.isArray(data2)) {
+                if (data2.length > 10) {
+                    const err9 = { instancePath: instancePath + "/times", schemaPath: "#/properties/times/maxItems", keyword: "maxItems", params: { limit: 10 }, message: "must NOT have more than 10 items" };
+                    if (vErrors === null) {
+                        vErrors = [err9];
+                    }
+                    else {
+                        vErrors.push(err9);
+                    }
+                    errors++;
+                }
+                if (data2.length < 1) {
+                    const err10 = { instancePath: instancePath + "/times", schemaPath: "#/properties/times/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                    if (vErrors === null) {
+                        vErrors = [err10];
+                    }
+                    else {
+                        vErrors.push(err10);
+                    }
+                    errors++;
+                }
+                const len0 = data2.length;
+                for (let i0 = 0; i0 < len0; i0++) {
+                    let data3 = data2[i0];
+                    if (typeof data3 === "string") {
+                        if (!pattern12.test(data3)) {
+                            const err11 = { instancePath: instancePath + "/times/" + i0, schemaPath: "#/$defs/time/pattern", keyword: "pattern", params: { pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, message: "must match pattern \"" + "^([01][0-9]|2[0-3]):[0-5][0-9]$" + "\"" };
+                            if (vErrors === null) {
+                                vErrors = [err11];
+                            }
+                            else {
+                                vErrors.push(err11);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err12 = { instancePath: instancePath + "/times/" + i0, schemaPath: "#/$defs/time/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err12];
+                        }
+                        else {
+                            vErrors.push(err12);
+                        }
+                        errors++;
+                    }
+                }
+            }
+            else {
+                const err13 = { instancePath: instancePath + "/times", schemaPath: "#/properties/times/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                    vErrors = [err13];
+                }
+                else {
+                    vErrors.push(err13);
+                }
+                errors++;
+            }
+        }
+        if (data.location !== undefined) {
+            let data4 = data.location;
+            if (typeof data4 === "string") {
+                if (func1(data4) > 200) {
+                    const err14 = { instancePath: instancePath + "/location", schemaPath: "#/properties/location/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err14];
+                    }
+                    else {
+                        vErrors.push(err14);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err15 = { instancePath: instancePath + "/location", schemaPath: "#/properties/location/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err15];
+                }
+                else {
+                    vErrors.push(err15);
+                }
+                errors++;
+            }
+        }
+        if (data.note !== undefined) {
+            let data5 = data.note;
+            if (typeof data5 === "string") {
+                if (func1(data5) > 300) {
+                    const err16 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                    if (vErrors === null) {
+                        vErrors = [err16];
+                    }
+                    else {
+                        vErrors.push(err16);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err17 = { instancePath: instancePath + "/note", schemaPath: "#/properties/note/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err17];
+                }
+                else {
+                    vErrors.push(err17);
+                }
+                errors++;
+            }
+        }
+    }
+    else {
+        const err18 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+            vErrors = [err18];
+        }
+        else {
+            vErrors.push(err18);
+        }
+        errors++;
+    }
+    validate31.errors = vErrors;
+    return errors === 0;
+}
+validate31.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+function validate20(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+    /*# sourceURL="https://openiqamah.org/schema/0.1.json" */ ;
+    let vErrors = null;
+    let errors = 0;
+    const evaluated0 = validate20.evaluated;
+    if (evaluated0.dynamicProps) {
+        evaluated0.props = undefined;
+    }
+    if (evaluated0.dynamicItems) {
+        evaluated0.items = undefined;
+    }
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+        if (data.openiqamah === undefined) {
+            const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "openiqamah" }, message: "must have required property '" + "openiqamah" + "'" };
+            if (vErrors === null) {
+                vErrors = [err0];
+            }
+            else {
+                vErrors.push(err0);
+            }
+            errors++;
+        }
+        if (data.masjid === undefined) {
+            const err1 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "masjid" }, message: "must have required property '" + "masjid" + "'" };
+            if (vErrors === null) {
+                vErrors = [err1];
+            }
+            else {
+                vErrors.push(err1);
+            }
+            errors++;
+        }
+        if (data.updatedAt === undefined) {
+            const err2 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "updatedAt" }, message: "must have required property '" + "updatedAt" + "'" };
+            if (vErrors === null) {
+                vErrors = [err2];
+            }
+            else {
+                vErrors.push(err2);
+            }
+            errors++;
+        }
+        if (data.days === undefined) {
+            const err3 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "days" }, message: "must have required property '" + "days" + "'" };
+            if (vErrors === null) {
+                vErrors = [err3];
+            }
+            else {
+                vErrors.push(err3);
+            }
+            errors++;
+        }
+        for (const key0 in data) {
+            if (!((((((((key0 === "openiqamah") || (key0 === "masjid")) || (key0 === "updatedAt")) || (key0 === "calculation")) || (key0 === "days")) || (key0 === "jumuah")) || (key0 === "special")) || (pattern4.test(key0)))) {
+                const err4 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                    vErrors = [err4];
+                }
+                else {
+                    vErrors.push(err4);
+                }
+                errors++;
+            }
+        }
+        if (data.openiqamah !== undefined) {
+            if ("0.1" !== data.openiqamah) {
+                const err5 = { instancePath: instancePath + "/openiqamah", schemaPath: "#/properties/openiqamah/const", keyword: "const", params: { allowedValue: "0.1" }, message: "must be equal to constant" };
+                if (vErrors === null) {
+                    vErrors = [err5];
+                }
+                else {
+                    vErrors.push(err5);
+                }
+                errors++;
+            }
+        }
+        if (data.masjid !== undefined) {
+            let data1 = data.masjid;
+            if (data1 && typeof data1 == "object" && !Array.isArray(data1)) {
+                if (data1.name === undefined) {
+                    const err6 = { instancePath: instancePath + "/masjid", schemaPath: "#/$defs/masjid/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property '" + "name" + "'" };
+                    if (vErrors === null) {
+                        vErrors = [err6];
+                    }
+                    else {
+                        vErrors.push(err6);
+                    }
+                    errors++;
+                }
+                if (data1.timezone === undefined) {
+                    const err7 = { instancePath: instancePath + "/masjid", schemaPath: "#/$defs/masjid/required", keyword: "required", params: { missingProperty: "timezone" }, message: "must have required property '" + "timezone" + "'" };
+                    if (vErrors === null) {
+                        vErrors = [err7];
+                    }
+                    else {
+                        vErrors.push(err7);
+                    }
+                    errors++;
+                }
+                for (const key1 in data1) {
+                    if (!(((((((key1 === "name") || (key1 === "timezone")) || (key1 === "website")) || (key1 === "address")) || (key1 === "latitude")) || (key1 === "longitude")) || (pattern4.test(key1)))) {
+                        const err8 = { instancePath: instancePath + "/masjid", schemaPath: "#/$defs/masjid/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
+                        if (vErrors === null) {
+                            vErrors = [err8];
+                        }
+                        else {
+                            vErrors.push(err8);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.name !== undefined) {
+                    let data2 = data1.name;
+                    if (typeof data2 === "string") {
+                        if (func1(data2) > 200) {
+                            const err9 = { instancePath: instancePath + "/masjid/name", schemaPath: "#/$defs/masjid/properties/name/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err9];
+                            }
+                            else {
+                                vErrors.push(err9);
+                            }
+                            errors++;
+                        }
+                        if (func1(data2) < 1) {
+                            const err10 = { instancePath: instancePath + "/masjid/name", schemaPath: "#/$defs/masjid/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err10];
+                            }
+                            else {
+                                vErrors.push(err10);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err11 = { instancePath: instancePath + "/masjid/name", schemaPath: "#/$defs/masjid/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err11];
+                        }
+                        else {
+                            vErrors.push(err11);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.timezone !== undefined) {
+                    let data3 = data1.timezone;
+                    if (typeof data3 === "string") {
+                        if (func1(data3) > 64) {
+                            const err12 = { instancePath: instancePath + "/masjid/timezone", schemaPath: "#/$defs/masjid/properties/timezone/maxLength", keyword: "maxLength", params: { limit: 64 }, message: "must NOT have more than 64 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err12];
+                            }
+                            else {
+                                vErrors.push(err12);
+                            }
+                            errors++;
+                        }
+                        if (!pattern6.test(data3)) {
+                            const err13 = { instancePath: instancePath + "/masjid/timezone", schemaPath: "#/$defs/masjid/properties/timezone/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" }, message: "must match pattern \"" + "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" + "\"" };
+                            if (vErrors === null) {
+                                vErrors = [err13];
+                            }
+                            else {
+                                vErrors.push(err13);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err14 = { instancePath: instancePath + "/masjid/timezone", schemaPath: "#/$defs/masjid/properties/timezone/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err14];
+                        }
+                        else {
+                            vErrors.push(err14);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.website !== undefined) {
+                    let data4 = data1.website;
+                    if (typeof data4 === "string") {
+                        if (func1(data4) > 2048) {
+                            const err15 = { instancePath: instancePath + "/masjid/website", schemaPath: "#/$defs/masjid/properties/website/maxLength", keyword: "maxLength", params: { limit: 2048 }, message: "must NOT have more than 2048 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err15];
+                            }
+                            else {
+                                vErrors.push(err15);
+                            }
+                            errors++;
+                        }
+                        if (!pattern7.test(data4)) {
+                            const err16 = { instancePath: instancePath + "/masjid/website", schemaPath: "#/$defs/masjid/properties/website/pattern", keyword: "pattern", params: { pattern: "^https://" }, message: "must match pattern \"" + "^https://" + "\"" };
+                            if (vErrors === null) {
+                                vErrors = [err16];
+                            }
+                            else {
+                                vErrors.push(err16);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err17 = { instancePath: instancePath + "/masjid/website", schemaPath: "#/$defs/masjid/properties/website/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err17];
+                        }
+                        else {
+                            vErrors.push(err17);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.address !== undefined) {
+                    let data5 = data1.address;
+                    if (typeof data5 === "string") {
+                        if (func1(data5) > 300) {
+                            const err18 = { instancePath: instancePath + "/masjid/address", schemaPath: "#/$defs/masjid/properties/address/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err18];
+                            }
+                            else {
+                                vErrors.push(err18);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err19 = { instancePath: instancePath + "/masjid/address", schemaPath: "#/$defs/masjid/properties/address/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err19];
+                        }
+                        else {
+                            vErrors.push(err19);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.latitude !== undefined) {
+                    let data6 = data1.latitude;
+                    if ((typeof data6 == "number") && (isFinite(data6))) {
+                        if (data6 > 90 || isNaN(data6)) {
+                            const err20 = { instancePath: instancePath + "/masjid/latitude", schemaPath: "#/$defs/masjid/properties/latitude/maximum", keyword: "maximum", params: { comparison: "<=", limit: 90 }, message: "must be <= 90" };
+                            if (vErrors === null) {
+                                vErrors = [err20];
+                            }
+                            else {
+                                vErrors.push(err20);
+                            }
+                            errors++;
+                        }
+                        if (data6 < -90 || isNaN(data6)) {
+                            const err21 = { instancePath: instancePath + "/masjid/latitude", schemaPath: "#/$defs/masjid/properties/latitude/minimum", keyword: "minimum", params: { comparison: ">=", limit: -90 }, message: "must be >= -90" };
+                            if (vErrors === null) {
+                                vErrors = [err21];
+                            }
+                            else {
+                                vErrors.push(err21);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err22 = { instancePath: instancePath + "/masjid/latitude", schemaPath: "#/$defs/masjid/properties/latitude/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                            vErrors = [err22];
+                        }
+                        else {
+                            vErrors.push(err22);
+                        }
+                        errors++;
+                    }
+                }
+                if (data1.longitude !== undefined) {
+                    let data7 = data1.longitude;
+                    if ((typeof data7 == "number") && (isFinite(data7))) {
+                        if (data7 > 180 || isNaN(data7)) {
+                            const err23 = { instancePath: instancePath + "/masjid/longitude", schemaPath: "#/$defs/masjid/properties/longitude/maximum", keyword: "maximum", params: { comparison: "<=", limit: 180 }, message: "must be <= 180" };
+                            if (vErrors === null) {
+                                vErrors = [err23];
+                            }
+                            else {
+                                vErrors.push(err23);
+                            }
+                            errors++;
+                        }
+                        if (data7 < -180 || isNaN(data7)) {
+                            const err24 = { instancePath: instancePath + "/masjid/longitude", schemaPath: "#/$defs/masjid/properties/longitude/minimum", keyword: "minimum", params: { comparison: ">=", limit: -180 }, message: "must be >= -180" };
+                            if (vErrors === null) {
+                                vErrors = [err24];
+                            }
+                            else {
+                                vErrors.push(err24);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err25 = { instancePath: instancePath + "/masjid/longitude", schemaPath: "#/$defs/masjid/properties/longitude/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                            vErrors = [err25];
+                        }
+                        else {
+                            vErrors.push(err25);
+                        }
+                        errors++;
+                    }
+                }
+            }
+            else {
+                const err26 = { instancePath: instancePath + "/masjid", schemaPath: "#/$defs/masjid/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                    vErrors = [err26];
+                }
+                else {
+                    vErrors.push(err26);
+                }
+                errors++;
+            }
+        }
+        if (data.updatedAt !== undefined) {
+            let data8 = data.updatedAt;
+            if (typeof data8 === "string") {
+                if (!pattern8.test(data8)) {
+                    const err27 = { instancePath: instancePath + "/updatedAt", schemaPath: "#/$defs/dateTime/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" }, message: "must match pattern \"" + "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" + "\"" };
+                    if (vErrors === null) {
+                        vErrors = [err27];
+                    }
+                    else {
+                        vErrors.push(err27);
+                    }
+                    errors++;
+                }
+            }
+            else {
+                const err28 = { instancePath: instancePath + "/updatedAt", schemaPath: "#/$defs/dateTime/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                    vErrors = [err28];
+                }
+                else {
+                    vErrors.push(err28);
+                }
+                errors++;
+            }
+        }
+        if (data.calculation !== undefined) {
+            let data9 = data.calculation;
+            if (data9 && typeof data9 == "object" && !Array.isArray(data9)) {
+                for (const key2 in data9) {
+                    if (!(((key2 === "method") || (key2 === "asr")) || (pattern4.test(key2)))) {
+                        const err29 = { instancePath: instancePath + "/calculation", schemaPath: "#/$defs/calculation/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
+                        if (vErrors === null) {
+                            vErrors = [err29];
+                        }
+                        else {
+                            vErrors.push(err29);
+                        }
+                        errors++;
+                    }
+                }
+                if (data9.method !== undefined) {
+                    let data10 = data9.method;
+                    if (typeof data10 === "string") {
+                        if (func1(data10) > 50) {
+                            const err30 = { instancePath: instancePath + "/calculation/method", schemaPath: "#/$defs/calculation/properties/method/maxLength", keyword: "maxLength", params: { limit: 50 }, message: "must NOT have more than 50 characters" };
+                            if (vErrors === null) {
+                                vErrors = [err30];
+                            }
+                            else {
+                                vErrors.push(err30);
+                            }
+                            errors++;
+                        }
+                    }
+                    else {
+                        const err31 = { instancePath: instancePath + "/calculation/method", schemaPath: "#/$defs/calculation/properties/method/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                            vErrors = [err31];
+                        }
+                        else {
+                            vErrors.push(err31);
+                        }
+                        errors++;
+                    }
+                }
+                if (data9.asr !== undefined) {
+                    let data11 = data9.asr;
+                    if (!((data11 === "standard") || (data11 === "hanafi"))) {
+                        const err32 = { instancePath: instancePath + "/calculation/asr", schemaPath: "#/$defs/calculation/properties/asr/enum", keyword: "enum", params: { allowedValues: schema34.properties.asr.enum }, message: "must be equal to one of the allowed values" };
+                        if (vErrors === null) {
+                            vErrors = [err32];
+                        }
+                        else {
+                            vErrors.push(err32);
+                        }
+                        errors++;
+                    }
+                }
+            }
+            else {
+                const err33 = { instancePath: instancePath + "/calculation", schemaPath: "#/$defs/calculation/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                    vErrors = [err33];
+                }
+                else {
+                    vErrors.push(err33);
+                }
+                errors++;
+            }
+        }
+        if (data.days !== undefined) {
+            let data12 = data.days;
+            if (Array.isArray(data12)) {
+                if (data12.length > 400) {
+                    const err34 = { instancePath: instancePath + "/days", schemaPath: "#/properties/days/maxItems", keyword: "maxItems", params: { limit: 400 }, message: "must NOT have more than 400 items" };
+                    if (vErrors === null) {
+                        vErrors = [err34];
+                    }
+                    else {
+                        vErrors.push(err34);
+                    }
+                    errors++;
+                }
+                if (data12.length < 1) {
+                    const err35 = { instancePath: instancePath + "/days", schemaPath: "#/properties/days/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                    if (vErrors === null) {
+                        vErrors = [err35];
+                    }
+                    else {
+                        vErrors.push(err35);
+                    }
+                    errors++;
+                }
+                const len0 = data12.length;
+                for (let i0 = 0; i0 < len0; i0++) {
+                    if (!(validate21(data12[i0], { instancePath: instancePath + "/days/" + i0, parentData: data12, parentDataProperty: i0, rootData, dynamicAnchors }))) {
+                        vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
+                        errors = vErrors.length;
+                    }
+                }
+            }
+            else {
+                const err36 = { instancePath: instancePath + "/days", schemaPath: "#/properties/days/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                    vErrors = [err36];
+                }
+                else {
+                    vErrors.push(err36);
+                }
+                errors++;
+            }
+        }
+        if (data.jumuah !== undefined) {
+            let data14 = data.jumuah;
+            if (Array.isArray(data14)) {
+                if (data14.length > 100) {
+                    const err37 = { instancePath: instancePath + "/jumuah", schemaPath: "#/properties/jumuah/maxItems", keyword: "maxItems", params: { limit: 100 }, message: "must NOT have more than 100 items" };
+                    if (vErrors === null) {
+                        vErrors = [err37];
+                    }
+                    else {
+                        vErrors.push(err37);
+                    }
+                    errors++;
+                }
+                const len1 = data14.length;
+                for (let i1 = 0; i1 < len1; i1++) {
+                    if (!(validate29(data14[i1], { instancePath: instancePath + "/jumuah/" + i1, parentData: data14, parentDataProperty: i1, rootData, dynamicAnchors }))) {
+                        vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+                        errors = vErrors.length;
+                    }
+                }
+            }
+            else {
+                const err38 = { instancePath: instancePath + "/jumuah", schemaPath: "#/properties/jumuah/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                    vErrors = [err38];
+                }
+                else {
+                    vErrors.push(err38);
+                }
+                errors++;
+            }
+        }
+        if (data.special !== undefined) {
+            let data16 = data.special;
+            if (Array.isArray(data16)) {
+                if (data16.length > 100) {
+                    const err39 = { instancePath: instancePath + "/special", schemaPath: "#/properties/special/maxItems", keyword: "maxItems", params: { limit: 100 }, message: "must NOT have more than 100 items" };
+                    if (vErrors === null) {
+                        vErrors = [err39];
+                    }
+                    else {
+                        vErrors.push(err39);
+                    }
+                    errors++;
+                }
+                const len2 = data16.length;
+                for (let i2 = 0; i2 < len2; i2++) {
+                    if (!(validate31(data16[i2], { instancePath: instancePath + "/special/" + i2, parentData: data16, parentDataProperty: i2, rootData, dynamicAnchors }))) {
+                        vErrors = vErrors === null ? validate31.errors : vErrors.concat(validate31.errors);
+                        errors = vErrors.length;
+                    }
+                }
+            }
+            else {
+                const err40 = { instancePath: instancePath + "/special", schemaPath: "#/properties/special/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                    vErrors = [err40];
+                }
+                else {
+                    vErrors.push(err40);
+                }
+                errors++;
+            }
+        }
+    }
+    else {
+        const err41 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+            vErrors = [err41];
+        }
+        else {
+            vErrors.push(err41);
+        }
+        errors++;
+    }
+    validate20.errors = vErrors;
+    return errors === 0;
+}
+validate20.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+export const validate = validate20;

@@ -1,0 +1,52 @@
+/* Shared by the validator, the converter and the publishing guide. Same palette as the landing page. */
+:root { color-scheme: light dark; --fg: #1a1a1a; --muted: #5c5c5c; --bg: #fdfdfb; --line: #e2e2dc; --accent: #0b6e4f;
+  --bad: #b42318; --warn: #8a5a00; --field: #fff; }
+@media (prefers-color-scheme: dark) { :root { --fg: #ececec; --muted: #a3a3a3; --bg: #121212; --line: #2c2c2c;
+  --accent: #5fd0a6; --bad: #ff8a80; --warn: #f0c060; --field: #1b1b1b; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 52rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+h1 { font-size: 2rem; margin: 0 0 .25rem; letter-spacing: -.01em; }
+h2 { font-size: 1.3rem; margin: 2.5rem 0 .75rem; }
+h3 { font-size: 1.05rem; margin: 1.75rem 0 .5rem; }
+a { color: var(--accent); }
+.crumbs { margin: 0 0 1.5rem; font-size: .95rem; }
+.lead, .hint, .muted { color: var(--muted); }
+.hint { font-size: .9rem; margin: .3rem 0 0; }
+code, pre, textarea, input, select { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { background: color-mix(in srgb, var(--line) 50%, transparent); padding: .1em .35em; border-radius: 4px; }
+pre { background: color-mix(in srgb, var(--line) 35%, transparent); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+.field { margin: 1.25rem 0; }
+.field > label, fieldset legend { display: block; font-weight: 600; margin-bottom: .35rem; }
+fieldset { border: 0; padding: 0; margin: 0; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.row > input { flex: 1 1 18rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0 1.25rem; }
+input, select, textarea { width: 100%; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--fg); }
+input[type=file] { padding: .4rem; }
+input[type=checkbox] { width: auto; }
+textarea { min-height: 12rem; resize: vertical; line-height: 1.45; }
+button { font: inherit; font-weight: 600; padding: .5rem 1.1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--bg); }
+button:disabled { opacity: .5; cursor: default; }
+details { margin: 1.25rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+#status { min-height: 1.6em; }
+.error { color: var(--bad); }
+.report { border-top: 1px solid var(--line); margin-top: 1.5rem; }
+.report h2 { margin-top: 1.5rem; }
+.report.reject h2 { color: var(--bad); }
+.report.drop h2, .report.warn h2 { color: var(--warn); }
+.report.accept h2 { color: var(--accent); }
+.problems { list-style: none; padding: 0; margin: .5rem 0; }
+.problems li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.problems .rule { font-weight: 600; margin-right: .5rem; }
+.problems .path { color: var(--muted); margin-right: .5rem; }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; }
+td small { display: block; color: var(--muted); }
+td code { white-space: nowrap; }
+.table { overflow-x: auto; }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
