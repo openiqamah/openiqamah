@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import tomllib
 import unittest
 from datetime import datetime, timezone
@@ -143,6 +144,22 @@ class Schedule(unittest.TestCase):
         assert upcoming is not None
         self.assertEqual(f"{upcoming.name} {upcoming.date} {upcoming.time}", "isha 2026-12-10 24:10")
         self.assertIsNone(next_congregation(result, datetime(2027, 1, 1, tzinfo=timezone.utc)))
+
+    def test_next_congregation_regular_jumuah_cancelled_friday_and_a_far_date(self) -> None:
+        result = check_feed(feed(days=[{"date": "2026-12-10", "fajr": {"iqamah": "06:15"}}]))
+        # After the last day, Fridays up to the feed's last date have the regular Jumu'ah, except the cancelled one.
+        upcoming = next_congregation(result, datetime(2026, 12, 17, tzinfo=timezone.utc))
+        assert upcoming is not None
+        self.assertEqual((upcoming.kind, upcoming.date, upcoming.time), ("jumuah", "2026-12-18", "12:30"))
+        self.assertIsNone(next_congregation(result, datetime(2026, 12, 19, tzinfo=timezone.utc)))
+        # A special prayer thousands of years ahead is found without walking every date to it.
+        far = check_feed(feed(jumuah=None, days=[{"date": "2026-12-10", "fajr": {"iqamah": "06:15"}}],
+                              special=[{"date": "9999-12-31", "name": "Far", "times": ["10:00"]}]))
+        started = time.monotonic()
+        upcoming = next_congregation(far, datetime(2026, 12, 19, tzinfo=timezone.utc))
+        assert upcoming is not None
+        self.assertEqual((upcoming.kind, upcoming.date), ("special", "9999-12-31"))
+        self.assertLess(time.monotonic() - started, 1)
 
     def test_oldest_version(self) -> None:
         plain = feed(jumuah=None, special=None, days=[{"date": "2026-12-10", "fajr": {"iqamah": "06:15"}}])

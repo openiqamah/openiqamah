@@ -104,6 +104,35 @@ test('nextCongregation finds tonight\'s late Isha from yesterday\'s entry', () =
   assert.equal(nextCongregation(result, new Date('2027-01-01T00:00:00Z')), undefined);
 });
 
+test("nextCongregation: the regular Jumu'ah, a cancelled Friday, and a date far in the future", () => {
+  const result = checkFeed(feed({ days: [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }] }));
+  // After the last day, Fridays up to the feed's last date have the regular Jumu'ah, except the cancelled one.
+  let next = nextCongregation(result, new Date('2026-12-17T00:00:00Z'));
+  assert.equal(`${next.kind} ${next.date} ${next.time}`, 'jumuah 2026-12-18 12:30');
+  assert.equal(nextCongregation(result, new Date('2026-12-19T00:00:00Z')), undefined);
+  // A special prayer thousands of years ahead is found without walking every date to it.
+  const far = checkFeed(feed({ jumuah: undefined, days: [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }],
+    special: [{ date: '9999-12-31', name: 'Far', times: ['10:00'] }] }));
+  const started = performance.now();
+  next = nextCongregation(far, new Date('2026-12-19T00:00:00Z'));
+  assert.equal(`${next.kind} ${next.date}`, 'special 9999-12-31');
+  assert.ok(performance.now() - started < 500);
+});
+
+test('a time zone the platform lacks is rejected, not thrown', () => {
+  const real = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = function (locale, options) {
+    if (options?.timeZone === 'America/Ciudad_Juarez') throw new RangeError('Invalid time zone specified');
+    return new real(locale, options);
+  };
+  try {
+    const result = checkFeed(feed({ masjid: { name: 'M', timezone: 'America/Ciudad_Juarez' } }), { now: '2026-12-10T12:00:00Z' });
+    assert.equal(result.rejected?.rule, 'timezone-known');
+  } finally {
+    Intl.DateTimeFormat = real;
+  }
+});
+
 test('oldestVersion is the oldest schema a feed is valid in', () => {
   const plain = feed({ jumuah: undefined, special: undefined, days: [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }] });
   assert.equal(oldestVersion(plain), '0.1');

@@ -6,6 +6,8 @@ import { addDays, dateIn, resolveTime, weekday } from './time.js';
 import { PRAYERS } from './types.js';
 import type { CheckResult, DateString, Feed, Jumuah, PrayerName, Time } from './types.js';
 
+const FRIDAY = 5;
+
 export interface Occurrence {
   kind: 'prayer' | 'jumuah' | 'special';
   /** The prayer (`fajr` to `isha`), `jumuah`, or the special prayer's name. */
@@ -33,7 +35,7 @@ export type JumuahStatus =
 /** Jumu'ah on a date: dated entries for it replace the regular weekly schedule (SPEC §3.6). */
 export function jumuahOn(result: CheckResult, date: DateString): JumuahStatus {
   const feed = result.feed;
-  if (weekday(date) !== 5) return { status: 'not-friday' };
+  if (weekday(date) !== FRIDAY) return { status: 'not-friday' };
   if (!feed || result.unknownJumuahDates.includes(date)) return { status: 'unknown' };
   const all = feed.jumuah ?? [];
   const dated = all.filter((j) => j.date === date);
@@ -93,19 +95,43 @@ export function congregationsOn(result: CheckResult, date: DateString): Occurren
 export function nextCongregation(result: CheckResult, now: Date): Occurrence | undefined {
   const feed = result.feed;
   if (!feed) return undefined;
-  const dates = [
+  // Only the feed's own dates, and Fridays for the regular Jumu'ah, can have a congregation: looking at every date in
+  // between would take millions of steps for a feed with a date far in the future.
+  const dated = new Set([
     ...feed.days.map((d) => d.date),
     ...(feed.special ?? []).map((s) => s.date),
     ...(feed.jumuah ?? []).flatMap((j) => (j.date ? [j.date] : [])),
-  ].sort();
-  const last = dates[dates.length - 1];
+  ]);
+  const sorted = [...dated].sort();
+  const last = sorted[sorted.length - 1];
   if (last === undefined) return undefined;
   // From yesterday: an entry for yesterday at 24:30 is tonight.
-  for (let date = addDays(dateIn(feed.masjid.timezone, now), -1); date <= last; date = addDays(date, 1)) {
+  const from = addDays(dateIn(feed.masjid.timezone, now), -1);
+  const dates = sorted.filter((d) => d >= from);
+  const regular = (feed.jumuah ?? []).some((j) => j.date === undefined);
+  // The Fridays from `from` up to `last` that have no date of their own: each has the regular Jumu'ah. Dates are compared
+  // as text, so a year past 9999 ends the walk too.
+  let friday: DateString | undefined = regular ? addDays(from, (FRIDAY - weekday(from) + 7) % 7) : undefined;
+  const nextFriday = (): DateString | undefined => {
+    while (friday !== undefined && friday.length === 10 && friday <= last && dated.has(friday)) friday = addDays(friday, 7);
+    return friday !== undefined && friday.length === 10 && friday <= last ? friday : undefined;
+  };
+  for (let k = 0; ;) {
+    const f = nextFriday();
+    const d = dates[k];
+    let date: DateString;
+    if (f !== undefined && (d === undefined || f < d)) {
+      date = f;
+      friday = addDays(f, 7);
+    } else if (d !== undefined) {
+      date = d;
+      k++;
+    } else {
+      return undefined;
+    }
     const next = congregationsOn(result, date).find((o) => o.at > now);
     if (next) return next;
   }
-  return undefined;
 }
 
 /**

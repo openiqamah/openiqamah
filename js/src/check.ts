@@ -78,6 +78,13 @@ function checkWhole(feed: Feed): void {
   if (!TIMEZONES.has(feed.masjid.timezone)) {
     reject('timezone-known', '/masjid/timezone', `${feed.masjid.timezone} is not in the IANA time zone database.`);
   }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: feed.masjid.timezone });
+  } catch {
+    // The name is real, but times can't be resolved without its rules: say so, rather than fail later.
+    reject('timezone-known', '/masjid/timezone',
+      `${feed.masjid.timezone} is in the IANA time zone database, but not in this platform's copy: update Node.js or the browser.`);
+  }
   const dated: [string, string][] = [
     ...feed.days.map((d, i): [string, string] => [`/days/${i}/date`, d.date]),
     ...(feed.jumuah ?? []).flatMap((j, i): [string, string][] => (j.date ? [[`/jumuah/${i}/date`, j.date]] : [])),

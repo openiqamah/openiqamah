@@ -9,6 +9,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
 import { BlockList, isIP } from 'node:net';
+import { pipeline } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { MAX_BYTES } from './check.js';
 
@@ -106,10 +107,24 @@ async function systemResolve(host: string): Promise<string[]> {
   return (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 }
 
-function checkUrl(text: string): URL {
+/** Resolves a host name within the deadline: a resolver that stalls can't hold the fetch past it. */
+function resolveBefore(resolve: (host: string) => Promise<string[]>, host: string, signal: AbortSignal): Promise<string[]> {
+  return new Promise((done, fail) => {
+    const onAbort = () => fail(signal.reason);
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    resolve(host).then(
+      (addresses) => done(addresses),
+      (e: Error) => fail(new FetchError(`${host} could not be resolved: ${e.message}`)),
+    ).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/** Checks a URL, or a redirect's Location resolved against `base`. */
+function checkUrl(text: string, base?: URL): URL {
   let url: URL;
   try {
-    url = new URL(text);
+    url = new URL(text, base);
   } catch {
     throw new FetchError(`Not a URL: ${text}`);
   }
@@ -130,7 +145,7 @@ export async function fetchFeed(urlText: string, options: FetchOptions = {}): Pr
     let url = checkUrl(urlText);
     for (let redirects = 0; ; redirects++) {
       const host = url.hostname.replace(/^\[|\]$/g, '');
-      const addresses = isIP(host) ? [host] : await resolve(host);
+      const addresses = isIP(host) ? [host] : await resolveBefore(resolve, host, deadline.signal);
       if (!addresses.length) throw new FetchError(`${host} has no address.`);
       const refused = addresses.find((a) => !isAllowed(a));
       if (refused !== undefined) throw new FetchError(`${host} resolves to ${refused}, which is not a public address.`, 'ssrf');
@@ -140,7 +155,7 @@ export async function fetchFeed(urlText: string, options: FetchOptions = {}): Pr
         if (redirects >= (options.maxRedirects ?? 3)) throw new FetchError('Too many redirects.', 'ssrf');
         const location = response.headers.location;
         if (!location) throw new FetchError(`A ${response.status} redirect without a Location.`);
-        url = checkUrl(new URL(location, url).href);
+        url = checkUrl(location, url);
         continue;
       }
       if (response.status !== 200 && response.status !== 304) throw new FetchError(`${url.href} answered ${response.status}.`);
@@ -257,6 +272,11 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
   if (options.etag) headers['if-none-match'] = options.etag;
   if (options.lastModified) headers['if-modified-since'] = options.lastModified;
   return new Promise((resolve, reject) => {
+    // The deadline ends the request whatever stage it is at, reading a compressed body included.
+    const onAbort = () => {
+      req.destroy();
+      reject(signal.reason);
+    };
     const req = request(
       url,
       {
@@ -290,7 +310,9 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
           reject(new FetchError(`Unknown Content-Encoding: ${encoding}`));
           return;
         }
-        const body = decoder ? res.pipe(decoder) : res;
+        // pipeline, unlike pipe, passes on a body that ends early or fails, rather than leaving the decoder waiting.
+        const body = decoder ?? res;
+        if (decoder) pipeline(res, decoder, (e) => e && reject(new FetchError(`Reading the feed failed: ${e.message}`)));
         const chunks: Buffer[] = [];
         let size = 0;
         body.on('data', (chunk: Buffer) => {
@@ -308,6 +330,8 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
       },
     );
     req.on('error', (e) => reject(signal.aborted ? e : new FetchError(`Fetching ${url.href} failed: ${e.message}`)));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
     req.end();
   });
 }

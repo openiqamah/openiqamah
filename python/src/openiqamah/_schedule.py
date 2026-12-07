@@ -10,6 +10,8 @@ from ._check import PRAYERS, SCHEMAS, CheckResult
 from ._json import JsonError, decode_utf8, parse_ijson
 from ._time import add_days, date_in, resolve_time, weekday
 
+_FRIDAY = 5
+
 
 @dataclass(frozen=True)
 class Occurrence:
@@ -40,7 +42,7 @@ class JumuahStatus:
 def jumuah_on(result: CheckResult, date: str) -> JumuahStatus:
     """Jumu'ah on a date: dated entries for it replace the regular weekly schedule (SPEC 3.6)."""
     feed = result.feed
-    if weekday(date) != 5:
+    if weekday(date) != _FRIDAY:
         return JumuahStatus("not-friday")
     if feed is None or date in result.unknown_jumuah_dates:
         return JumuahStatus("unknown")
@@ -94,18 +96,42 @@ def next_congregation(result: CheckResult, now: datetime) -> Occurrence | None:
         return None
     if now.tzinfo is None:
         raise ValueError("now must be an aware datetime")
-    dates = sorted([d["date"] for d in feed["days"]] + [s["date"] for s in feed.get("special", [])]
-                   + [j["date"] for j in feed.get("jumuah", []) if "date" in j])
-    if not dates:
+    # Only the feed's own dates, and Fridays for the regular Jumu'ah, can have a congregation: looking at every date in
+    # between would take millions of steps for a feed with a date far in the future.
+    dated = {d["date"] for d in feed["days"]} | {s["date"] for s in feed.get("special", [])}
+    dated |= {j["date"] for j in feed.get("jumuah", []) if "date" in j}
+    if not dated:
         return None
+    last = max(dated)
     # From yesterday: an entry for yesterday at 24:30 is tonight.
-    date = add_days(date_in(feed["masjid"]["timezone"], now), -1)
-    while date <= dates[-1]:
+    start = add_days(date_in(feed["masjid"]["timezone"], now), -1)
+    dates = sorted(d for d in dated if d >= start)
+    regular = any("date" not in j for j in feed.get("jumuah", []))
+    # The Fridays from `start` up to `last` that have no date of their own: each has the regular Jumu'ah. Dates are
+    # compared as text, so a year past 9999 ends the walk too.
+    friday = add_days(start, (_FRIDAY - weekday(start)) % 7) if regular else None
+
+    def next_friday() -> str | None:
+        nonlocal friday
+        while friday is not None and len(friday) == 10 and friday <= last and friday in dated:
+            friday = add_days(friday, 7)
+        return friday if friday is not None and len(friday) == 10 and friday <= last else None
+
+    k = 0
+    while True:
+        f = next_friday()
+        d = dates[k] if k < len(dates) else None
+        if f is not None and (d is None or f < d):
+            date = f
+            friday = add_days(f, 7)
+        elif d is not None:
+            date = d
+            k += 1
+        else:
+            return None
         upcoming = next((o for o in congregations_on(result, date) if o.at > now), None)
         if upcoming:
             return upcoming
-        date = add_days(date, 1)
-    return None
 
 
 def oldest_version(document: bytes | str) -> str | None:

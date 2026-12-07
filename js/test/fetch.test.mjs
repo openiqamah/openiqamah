@@ -6,6 +6,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { FetchError, feedLinks, fetchFeed, findFeed, isPublicAddress } from '../dist/fetch.js';
 
@@ -113,9 +114,35 @@ test('a server that does not answer in time', async () => {
   assert.ok(Date.now() - started < 3000);
 });
 
+test('the time limit covers a compressed body that stops, and a slow DNS answer', async () => {
+  // Part of a gzip body, then nothing more: the connection stays open.
+  const body = gzipSync(randomBytes(20_000));
+  routes.set('/gzip-stall', (req, res) => res.writeHead(200, { 'content-encoding': 'gzip' }).write(body.subarray(0, 2000)));
+  let started = Date.now();
+  await assert.rejects(fetchFeed(url('/gzip-stall'), local({ timeoutMs: 300 })), FetchError);
+  assert.ok(Date.now() - started < 3000);
+
+  const slow = () => new Promise((resolve) => setTimeout(() => resolve(['127.0.0.1']), 5000).unref());
+  started = Date.now();
+  await assert.rejects(fetchFeed(url('/feed'), local({ timeoutMs: 300, resolve: slow })), FetchError);
+  assert.ok(Date.now() - started < 3000);
+});
+
+test('a compressed body cut short is an error, not a shorter feed', async () => {
+  const body = gzipSync(randomBytes(20_000));
+  routes.set('/gzip-cut', (req, res) => {
+    res.writeHead(200, { 'content-encoding': 'gzip', 'content-length': body.length }).write(body.subarray(0, 2000));
+    setTimeout(() => res.socket.destroy(), 20);
+  });
+  await assert.rejects(fetchFeed(url('/gzip-cut'), local()), (e) => e instanceof FetchError && /Reading the feed failed/.test(e.message));
+});
+
 test('errors are FetchErrors', async () => {
   await assert.rejects(fetchFeed(url('/missing'), local()), (e) => e instanceof FetchError && /404/.test(e.message));
   await assert.rejects(fetchFeed('https://feed.test/', { resolve: async () => [] }), FetchError);
+  await assert.rejects(fetchFeed('https://feed.test/', { resolve: async () => { throw new Error('ENOTFOUND'); } }), FetchError);
+  routes.set('/bad-location', (req, res) => res.writeHead(302, { location: 'https://[oops/' }).end());
+  await assert.rejects(fetchFeed(url('/bad-location'), local()), (e) => e instanceof FetchError && /Not a URL/.test(e.message));
 });
 
 test('feedLinks reads Link headers and <link> elements whose rel includes iqamah', () => {
