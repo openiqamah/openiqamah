@@ -124,8 +124,10 @@ beyond the last date in `days`.
 ### 3.7 Extensions and unknown fields
 
 Any object MAY carry fields whose names start with `x-`. Consumers MUST ignore the ones they do not understand. Any
-other field the schema does not define makes the document invalid, so a misspelling such as `iqama` is caught
-rather than silently dropped.
+other field that the schema of the feed's version does not define makes the document invalid, so checking a feed
+against its schema catches a misspelling such as `iqama` rather than silently dropping it. From 1.0, consumers read
+with a reader schema instead, which ignores fields it does not define, so that they can read later minor versions
+(§4, §7).
 
 ### 3.8 Text
 
@@ -133,11 +135,11 @@ Every string is plain text. Producers MUST NOT put markup in it; consumers MUST 
 
 ## 4. Consuming a feed
 
-- Validate the whole document against the schema for its `openiqamah` version. If it is invalid, use none of it and
-  keep the last valid copy.
+- Validate the whole document against a schema for its `openiqamah` version: before 1.0, that version's schema;
+  from 1.0, the reader schema of the newest version you support with the same major number (§7). If you have no
+  such schema, reject the feed. If the document is invalid, use none of it and keep the last valid copy.
 - Treat an `iqamah` earlier than its `adhan` as an error for that prayer and do not show it.
 - Fetch no more often than `Cache-Control` allows, and send `If-None-Match` or `If-Modified-Since`.
-- Reject a version you do not support. Before 1.0, a new version may change the format in any way (§7).
 
 ## 5. Security considerations
 
@@ -182,8 +184,19 @@ Each version has a release date, a schema and a text:
   tag. Producers and consumers can pin a version and keep working.
 - Any change to the format, before 1.0 too, is released as a new version with its own schema. Older versions stay
   published.
-- Before 1.0, a new version may change the format in any way. From 1.0, versions follow Semantic Versioning: a minor
-  version only adds optional fields.
+- Before 1.0, a new version may change the format in any way, and a consumer reads only the versions it supports.
+- From 1.0, a version is `major.minor`, and a consumer keeps reading a feed that moves to a later minor version:
+  - A minor version (1.1, 1.2) only adds optional fields that a consumer can ignore without misreading the rest of
+    the feed. Every existing field keeps exactly its rules and meaning: no new allowed values (such as a third
+    `calculation.asr`), no higher limits, no looser patterns.
+  - Anything else needs a new major version (2.0): a new required field, any change to an existing field, or a field
+    that a consumer must not ignore, such as one that cancels a prayer.
+  - Each version also has a reader schema, at `https://openiqamah.org/schema/<version>-reader.json`. It is the
+    version's schema, except that `openiqamah` accepts any version with the same major number and objects may carry
+    fields it does not define. `schema/reader.jq` builds it. Consumers validate with it (§4); producers check their
+    feed against the version's own schema.
+- A producer SHOULD declare the oldest version its feed is valid in, so that consumers that have not upgraded can
+  still read it.
 
 ## 8. Mapping from SalahAPI 1.0
 
