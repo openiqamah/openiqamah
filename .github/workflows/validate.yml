@@ -1,0 +1,21 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Examples are valid
+        run: npx --yes ajv-cli@5.0.0 validate --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/*.json"
+      - name: Invalid examples are rejected
+        run: npx --yes ajv-cli@5.0.0 test --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/invalid/*.json" --invalid
