@@ -6,7 +6,8 @@ TV screen or vendor can read.
 Adhan times can be calculated anywhere. Iqamah times can't: each masjid decides them. Open Iqamah gives every masjid
 one place to publish them, and every app one way to read them, whichever vendor or process the masjid uses.
 
-**Status:** draft 0.1. Expect changes before 1.0.
+**Status:** draft 0.1, released 2026-12-07. 0.1 will not change; expect new versions before 1.0, each at
+its own permanent URL ([versioning](SPEC.md#7-versioning)).
 
 ## For a masjid's website volunteer
 
@@ -49,6 +50,15 @@ npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s schema/0.1.json -d your-fee
 
 Open an issue to discuss a change to the format, or a pull request to fix the text. Vendors and masjids are
 especially welcome.
+
+### Releasing a version
+
+A released schema never changes: CI fails if its line in `schema/SHA256SUMS` changes or disappears. To release one:
+
+1. Add `schema/<version>.json`, then run `sha256sum <version>.json >> SHA256SUMS` in `schema/`.
+2. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`, this
+   README and `index.html`.
+3. After merging, tag the merge commit `v<version>` and push the tag.
 
 ## License
 

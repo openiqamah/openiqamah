@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Open Iqamah</title>
+<meta name="description" content="An open format for masjid iqamah times: one JSON file a masjid publishes on its own website.">
+<style>
+  :root { color-scheme: light dark; --fg: #1a1a1a; --muted: #5c5c5c; --bg: #fdfdfb; --line: #e2e2dc; --accent: #0b6e4f; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececec; --muted: #a3a3a3; --bg: #121212; --line: #2c2c2c; --accent: #5fd0a6; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.25rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; letter-spacing: -.01em; }
+  .status { color: var(--muted); margin: 0 0 2rem; font-size: .95rem; }
+  a { color: var(--accent); }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--line) 50%, transparent); padding: .1em .35em; border-radius: 4px; }
+  ul { list-style: none; padding: 0; margin: 2rem 0; border-top: 1px solid var(--line); }
+  li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
+  li a { font-weight: 600; text-decoration: none; }
+  li a:hover { text-decoration: underline; }
+  li span { display: block; color: var(--muted); font-size: .95rem; }
+  footer { color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Open Iqamah</h1>
+  <p class="status">Draft 0.1, released 2026-12-07. A released version never changes; new versions get new URLs.</p>
+
+  <p>An open format for masjid iqamah times: one JSON file a masjid publishes on its own website, at
+    <code>/.well-known/iqamah.json</code>, that any app, website, TV screen or vendor can read.</p>
+
+  <ul>
+    <li><a href="/schema/0.1.json">JSON Schema 0.1</a>
+      <span>The normative shape of a feed (JSON Schema 2020-12). Validate against <code>https://openiqamah.org/schema/0.1.json</code>: it stays at that URL, unchanged.</span></li>
+    <li><a href="https://github.com/openiqamah/openiqamah/blob/main/SPEC.md">Specification</a> &middot; <a href="https://github.com/openiqamah/openiqamah/blob/main/SPEC.md#7-versioning">Versions</a>
+      <span>What each field means, how to publish and read a feed, security and privacy.</span></li>
+    <li><a href="/examples/minimal.json">Minimal example</a> &middot; <a href="/examples/full.json">Full example</a>
+      <span>Valid feeds: the smallest one, and one that uses every field.</span></li>
+    <li><a href="https://github.com/openiqamah/openiqamah">Source on GitHub</a>
+      <span>Open an issue to discuss the format, or a pull request to fix the text.</span></li>
+  </ul>
+
+  <footer>Spec, schema and examples are licensed <a href="https://github.com/openiqamah/openiqamah/blob/main/LICENSE">Apache-2.0</a>.</footer>
+</main>
+</body>
+</html>

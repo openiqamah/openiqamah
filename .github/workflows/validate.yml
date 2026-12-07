@@ -15,6 +15,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # HEAD^1 is the base: the PR's target, or main before the push
+      - name: Released schemas are unchanged
+        working-directory: schema
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          # SHA256SUMS is append-only: every line released before must still be here, unchanged.
+          norm() { sed -E 's/^([0-9a-f]{64}) [ *]/\1  /'; }
+          git rev-parse --verify -q HEAD^1 >/dev/null || { echo "::error::No parent commit to compare with"; exit 1; }
+          { git show HEAD^1:schema/SHA256SUMS 2>/dev/null || :; } | norm > "$RUNNER_TEMP/released"
+          norm < SHA256SUMS > "$RUNNER_TEMP/current"
+          if grep -vxFf "$RUNNER_TEMP/current" "$RUNNER_TEMP/released"; then
+            echo "::error::A released schema changed or was removed (line above). Release a new version instead."
+            exit 1
+          fi
+          sed -E 's/^[0-9a-f]{64}  //' "$RUNNER_TEMP/current" > "$RUNNER_TEMP/listed"
+          for f in *.json; do
+            grep -qxF -- "$f" "$RUNNER_TEMP/listed" || { echo "::error::schema/$f is not in schema/SHA256SUMS: add it when you release it"; exit 1; }
+          done
       - name: Examples are valid
         run: npx --yes ajv-cli@5.0.0 validate --spec=draft2020 --strict=true -s schema/0.1.json -d "examples/*.json"
       - name: Invalid examples are rejected
