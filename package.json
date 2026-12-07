@@ -1,0 +1,10 @@
+{
+  "name": "openiqamah-repo",
+  "private": true,
+  "description": "Tools for checking this repository in CI. Not published.",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=20" },
+  "devDependencies": {
+    "ajv-cli": "5.0.0"
+  }
+}

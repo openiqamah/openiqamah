@@ -1,0 +1,5 @@
+# Cloudflare Pages configuration. Pages publishes only site/, and there is no build command:
+# the files in site/ are served byte for byte. Nothing outside site/ is served.
+name = "openiqamah"
+pages_build_output_dir = "./site"
+compatibility_date = "2026-12-01"

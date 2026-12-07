@@ -37,8 +37,9 @@ The path follows RFC 8615. It will be registered with IANA when the spec reaches
 
 ## 3. The document
 
-The document is a JSON object. `schema/0.1.json` (JSON Schema 2020-12) is the normative definition of its
-shape; this section gives the meaning. Both examples in `examples/` are valid.
+The document is a JSON object. `https://openiqamah.org/schema/0.1.json` (JSON Schema 2020-12) is the normative
+definition of its shape; this section gives the meaning. Both examples, `https://openiqamah.org/examples/minimal.json`
+and `https://openiqamah.org/examples/full.json`, are valid.
 
 ### 3.1 Top level
 
@@ -193,8 +194,8 @@ Each version has a release date, a schema and a text:
     that a consumer must not ignore, such as one that cancels a prayer.
   - Each version also has a reader schema, at `https://openiqamah.org/schema/<version>-reader.json`. It is the
     version's schema, except that `openiqamah` accepts any version with the same major number and objects may carry
-    fields it does not define. `schema/reader.jq` builds it. Consumers validate with it (§4); producers check their
-    feed against the version's own schema.
+    fields it does not define. `https://openiqamah.org/schema/reader.jq` builds it. Consumers validate with it (§4);
+    producers check their feed against the version's own schema.
 - A producer SHOULD declare the oldest version its feed is valid in, so that consumers that have not upgraded can
   still read it.
 

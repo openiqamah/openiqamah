@@ -32,18 +32,23 @@ Put a file at `https://<your website>/.well-known/iqamah.json` that looks like t
 ```
 
 Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and serve it over HTTPS. That's it.
-[`examples/full.json`](examples/full.json) shows every field, including Jumu'ah, special prayers and adhan times.
+[`site/examples/full.json`](site/examples/full.json) shows every field, including Jumu'ah, special prayers and adhan times.
 
 ## Contents
 
 - [`SPEC.md`](SPEC.md): the format, how to publish and read it, security and privacy.
-- [`schema/0.1.json`](schema/0.1.json): JSON Schema to validate a feed.
-- [`examples/`](examples): valid feeds, and in `examples/invalid/` feeds that must be rejected.
+- [`site/schema/0.1.json`](site/schema/0.1.json): JSON Schema to validate a feed, published at
+  `https://openiqamah.org/schema/0.1.json`.
+- [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
 
 Check a feed with:
 
 ```bash
-npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s schema/0.1.json -d your-feed.json
+curl -fsSO https://openiqamah.org/schema/0.1.json
+```
+
+```bash
+npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s 0.1.json -d your-feed.json
 ```
 
 ## Contributing
@@ -53,13 +58,13 @@ especially welcome.
 
 ### Releasing a version
 
-A released schema never changes: CI fails if its line in `schema/SHA256SUMS` changes or disappears. To release one:
+A released schema never changes: CI fails if its line in `site/schema/SHA256SUMS` changes or disappears. To release one:
 
-1. Add `schema/<version>.json`. From 1.0, also build its reader schema: in `schema/`, run
+1. Add `site/schema/<version>.json`. From 1.0, also build its reader schema: in `site/schema/`, run
    `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`. Then, for each new file, run
    `sha256sum <file> >> SHA256SUMS`.
 2. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`, this
-   README and `index.html`.
+   README and `site/index.html`. In `site/_headers`, mark each new file as immutable.
 3. After merging, tag the merge commit `v<version>` and push the tag.
 
 ## License
