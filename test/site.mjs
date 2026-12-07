@@ -1,7 +1,8 @@
 // Smoke test of openiqamah.org, or of a Cloudflare Pages preview of it, in a real browser.
 //   node test/site.mjs https://<preview>.openiqamah.pages.dev
 // Uses Chrome (CHROME_PATH, or Playwright's "chrome" channel). Checks that:
-//   - every page loads with no console error, script error or Content Security Policy violation;
+//   - every page loads with no console error, script error or Content Security Policy violation, and is sent with
+//     Cache-Control: no-transform, so that Cloudflare adds nothing to it (such as its Web Analytics script);
 //   - the tool pages get exactly one CSP, from the header, with Trusted Types enforced;
 //   - the validator reaches the expected outcome for every conformance case, uploaded as bytes;
 //   - pasting, fetching and the CSV converter work.
@@ -47,6 +48,8 @@ async function open(path) {
   page.on('pageerror', (e) => errors.push(e.message));
   const response = await page.goto(base + path, { waitUntil: 'load' });
   expect(`${path} answers 200`, () => assert.equal(response?.status(), 200));
+  expect(`${path} is sent with no-transform, so nothing is added to it on the way`, () =>
+    assert.match(response?.headers()['cache-control'] ?? '', /(^|,)\s*no-transform\s*(,|$)/));
   const csp = (await response.headersArray()).filter((h) => h.name.toLowerCase() === 'content-security-policy');
   return { page, context, errors, csp: csp.map((h) => h.value) };
 }
