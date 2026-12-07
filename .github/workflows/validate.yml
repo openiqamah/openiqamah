@@ -91,3 +91,38 @@ jobs:
           jq '.openiqamah = "1.0"' site/examples/full.json > "$t/other-major.json"
           check validate -d "site/examples/*.json" -d "$t/later-minor.json"
           check test -d "site/examples/invalid/*.json" -d "$t/other-major.json" --invalid
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"] # the oldest supported, and the newest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build the JavaScript library, to compare with
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build --workspace js
+      - name: The Python library passes the conformance suite, and agrees with the JavaScript one
+        run: |
+          python -m pip install --require-hashes --no-deps -r python/test-requirements.txt
+          PYTHONPATH=python/src python -m unittest discover -s python/tests -v
+      - name: The package builds, installs and runs
+        run: |
+          python -m pip install --require-hashes --no-deps -r python/build-requirements.txt
+          python -m build --no-isolation --outdir "$RUNNER_TEMP/dist" python
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --no-deps -r python/test-requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" install --no-deps "$RUNNER_TEMP"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          venv/bin/openiqamah validate "$GITHUB_WORKSPACE/site/examples/full.json"
+          venv/bin/python -m openiqamah validate "$GITHUB_WORKSPACE/conformance/cases/0.2/timezone-link.json" --json > out.json
+          venv/bin/python -c 'import json; assert json.load(open("out.json"))["accepted"]'

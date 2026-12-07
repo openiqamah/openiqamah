@@ -26,6 +26,7 @@ repository.
 | `conformance/`     | Test feeds for every rule, and the outcome each must have.                     |
 | `docs/decisions/`  | Decision records: why the format is the way it is.                             |
 | `js/`              | The reference implementation (npm `openiqamah`). Tags `js-<version>` publish it. |
+| `python/`          | The Python library (PyPI `openiqamah`). Tags `py-<version>` publish it.         |
 | `site/validator/`, `site/convert/`, `site/publish/` | The validator, the CSV converter and the publishing guide.   |
 | `site/directory.json`, `directory/` | Websites of masjids with a feed, and the checker that finds and checks them.   |
 | `site/lib/`        | The built library the tool pages load. Generated: don't edit it by hand.        |
@@ -55,6 +56,14 @@ After changing `js/`, update the copy the site loads, and commit it:
 
 ```bash
 npm run site --workspace js
+```
+
+The Python library keeps copies of the schemas, the time zone list and `LICENSE` in `python/`; its tests fail until
+they match. To test it, with `tzdata` installed (`pip install --require-hashes --no-deps -r python/test-requirements.txt`),
+and after building `js/` so that it is compared with the reference implementation:
+
+```bash
+PYTHONPATH=python/src python -m unittest discover -s python/tests
 ```
 
 To test the site in a browser, run the smoke test against a Cloudflare Pages preview (each pull request gets one). It
@@ -93,6 +102,9 @@ request:
 
 5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`,
    `README.md` and `site/index.html`, and `CHANGELOG.md`.
+6. Point the libraries at the released schema: regenerate `js/src/generated` and `site/lib`, and copy the schema to
+   `python/src/openiqamah/data/schema-<version>.json`.
 
 After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the
-format) and pushes the tag. Libraries have their own tags: `js-<version>` publishes `js/` to npm, from `main` only. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.
+format) and pushes the tag. Libraries have their own tags, from `main` only: `js-<version>` publishes `js/` to npm, and `py-<version>`
+publishes `python/` to PyPI. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.

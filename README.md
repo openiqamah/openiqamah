@@ -52,6 +52,7 @@ your host, see [how to publish](https://openiqamah.org/publish/); to check it, u
 - [`directory/`](directory): how a masjid's website is added to the directory at `https://openiqamah.org/directory.json`.
 - [`js/`](js): the reference implementation, a TypeScript library and command line with no runtime dependencies
   (npm package `openiqamah`).
+- [`python/`](python): the same library and command line for Python 3.11 or later (PyPI package `openiqamah`).
 - [`docs/decisions/`](docs/decisions): why the format is the way it is, where that isn't obvious.
 - [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 

@@ -49,6 +49,8 @@ A conforming implementation also accepts every 0.1 case that isn't `reject` with
 - **Python regular expressions.** `0.2/trailing-newline`: in Python's `re`, `$` also matches before a final newline,
   so `re.search("^...$", "06:15\n")` succeeds. JSON Schema patterns are ECMA-262, where it doesn't. The
   `jsonschema` package uses `re.search`, and accepts this case unless patterns are anchored with `\Z`.
+- **Time zone names.** `0.2/timezone-link`: `US/Eastern` is a real name (a link), but Debian and Ubuntu leave links
+  out of their time zone data unless `tzdata-legacy` is installed. In Python, depend on the `tzdata` package.
 - **JSON parsers.** `0.2/duplicate-key` and `0.2/lone-surrogate`: most parsers accept both silently.
 
 ## Adding a case
@@ -67,4 +69,4 @@ node conformance/lint.mjs
 The lint checks that the manifest matches SPEC.md (every rule ID it names, and a case for every document rule), that
 every case file is listed, that each case's schema outcome is right, and that every 0.1 case still reads as 0.2. It
 does not check the semantic rules: an implementation does that. CI runs every case through the reference
-implementation in [`js/`](../js).
+implementation in [`js/`](../js), and through the Python library in [`python/`](../python).

@@ -35,6 +35,9 @@ Every 0.1 feed that is I-JSON is a valid 0.2 feed, with the same meaning, once i
   scripts from the site only, with Trusted Types enforced, and are tested in a browser on every preview and deploy.
 - A directory of masjid websites with a feed, at `/directory.json`, added to by pull request. CI finds and checks
   the feed of each website added, and checks every website weekly. The library gains `findFeed` (SPEC §4.1).
+- A Python library in `python/` (PyPI `openiqamah`), with the same checks, helpers, safe fetching and command line
+  as the reference implementation. It passes the conformance suite, and CI compares its results with the reference
+  implementation's on every case and on variations of them.
 
 ## 0.1: 2026-12-07
 

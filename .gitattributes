@@ -2,3 +2,4 @@
 # library (js/scripts/site.mjs). CI checks both are up to date.
 js/src/generated/** linguist-generated=true
 site/lib/** linguist-generated=true
+python/src/openiqamah/data/** linguist-generated
