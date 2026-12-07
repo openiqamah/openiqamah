@@ -16,6 +16,18 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'
 
+# Pages, with Pages' own Cache-Control and no-transform: Cloudflare then changes nothing on the way, such as adding
+# its Web Analytics script, which the Content Security Policy would block. One block per page; not on the other files,
+# whose compression it could also turn off.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/validator/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/convert/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/publish/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 # Released schemas never change (SPEC section 7), so caches may keep them for a year.
 # One block per schema in schema/SHA256SUMS, and no others: CI checks that they match.
 /schema/0.1.json
