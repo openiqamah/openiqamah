@@ -42,6 +42,7 @@ Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and 
 - [`site/schema/0.1.json`](site/schema/0.1.json): JSON Schema to validate a feed, published at
   `https://openiqamah.org/schema/0.1.json`.
 - [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
+- [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 
 Check a feed with:
 
@@ -56,18 +57,9 @@ npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s 0.1.json -d your-feed.json
 ## Contributing
 
 Open an issue to discuss a change to the format, or a pull request to fix the text. Vendors and masjids are
-especially welcome.
-
-### Releasing a version
-
-A released schema never changes: CI fails if its line in `site/schema/SHA256SUMS` changes or disappears. To release one:
-
-1. Add `site/schema/<version>.json`. From 1.0, also build its reader schema: in `site/schema/`, run
-   `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`. Then, for each new file, run
-   `sha256sum <file> >> SHA256SUMS`.
-2. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`, this
-   README and `site/index.html`. In `site/_headers`, mark each new file as immutable.
-3. After merging, tag the merge commit `v<version>` and push the tag.
+especially welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), how decisions are made in [GOVERNANCE.md](GOVERNANCE.md),
+and how to report a security problem in [SECURITY.md](SECURITY.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

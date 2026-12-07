@@ -1,0 +1,66 @@
+# Contributing
+
+Masjids, app developers and vendors are all welcome. How changes are decided is in [GOVERNANCE.md](GOVERNANCE.md).
+
+## Proposing a change
+
+- **To the format** (a field, a rule, a limit): open an issue first, saying what a masjid or app can't do today. The
+  change then goes into the next version's draft.
+- **To the text, the site or the tools** without changing the format: open a pull request.
+- **A security problem:** don't open an issue; see [SECURITY.md](SECURITY.md).
+
+By contributing, you agree that your contribution is licensed under [Apache-2.0](LICENSE), like the rest of the
+repository.
+
+## The repository
+
+| Path               | What it is                                                                     |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `SPEC.md`          | The format, how to publish and read it, security and privacy.                  |
+| `site/`            | Everything served at https://openiqamah.org, byte for byte. Nothing else is.   |
+| `site/schema/`     | Released schemas only. CI freezes each one when it's listed in `SHA256SUMS`.    |
+| `site/draft/`      | The schema of the next version while it's being written.                       |
+| `site/examples/`   | Valid feeds, and in `invalid/` feeds that must be rejected.                    |
+| `site/_headers`    | Response headers. Released schemas are cached as immutable.                    |
+| `wrangler.toml`    | Tells Cloudflare Pages to publish `site/`, with no build step.                  |
+
+To run the checks CI runs, install the locked tools without running their install scripts:
+
+```bash
+npm ci --ignore-scripts
+```
+
+```bash
+npx ajv validate --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/*.json"
+```
+
+## Working on the next version
+
+- The draft schema lives at `site/draft/<version>.json`, with `$id` `https://openiqamah.org/draft/<version>.json`. It
+  may change at any time until it's released.
+- **Never add a draft to `site/schema/`.** Everything there is published at its permanent URL, and once its line is
+  in `SHA256SUMS` CI won't let it change.
+- A new rule in the format needs a case in the conformance suite showing it.
+
+## Releasing a version
+
+A released schema never changes: CI fails if its line in `site/schema/SHA256SUMS` changes or disappears. In one pull
+request:
+
+1. Copy the draft to `site/schema/<version>.json` and change its `$id` to
+   `https://openiqamah.org/schema/<version>.json`.
+2. From 1.0, also build its reader schema. In `site/schema/`, run
+   `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`.
+3. For each new file, in `site/schema/`, run `sha256sum <file> >> SHA256SUMS`.
+4. In `site/_headers`, add a block for each new file:
+
+   ```
+   /schema/<file>
+     Cache-Control: public, max-age=31536000, immutable
+   ```
+
+5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`,
+   `README.md` and `site/index.html`, and `CHANGELOG.md`.
+
+After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the
+format) and pushes the tag. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.
