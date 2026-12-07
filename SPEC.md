@@ -171,7 +171,8 @@ someone link a feed to a masjid SHOULD check that the feed's host is that masjid
 
 ## 7. Versioning
 
-`openiqamah` holds the version. Each version has a release date, a schema and a text:
+`openiqamah` holds the version. Each version's schema is published at `https://openiqamah.org/schema/<version>.json`.
+Each version has a release date, a schema and a text:
 
 | Version | Released   | Schema                                   | Text                                                                    |
 | ------- | ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |

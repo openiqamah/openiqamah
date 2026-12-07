@@ -51,6 +51,15 @@ npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s schema/0.1.json -d your-fee
 Open an issue to discuss a change to the format, or a pull request to fix the text. Vendors and masjids are
 especially welcome.
 
+### Releasing a version
+
+A released schema never changes: CI fails if its line in `schema/SHA256SUMS` changes or disappears. To release one:
+
+1. Add `schema/<version>.json`, then run `sha256sum <version>.json >> SHA256SUMS` in `schema/`.
+2. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`, this
+   README and `index.html`.
+3. After merging, tag the merge commit `v<version>` and push the tag.
+
 ## License
 
 [Apache-2.0](LICENSE), for the spec, the schema and the examples.
