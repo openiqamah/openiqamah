@@ -66,4 +66,5 @@ node conformance/lint.mjs
 
 The lint checks that the manifest matches SPEC.md (every rule ID it names, and a case for every document rule), that
 every case file is listed, that each case's schema outcome is right, and that every 0.1 case still reads as 0.2. It
-does not check the semantic rules: an implementation does that.
+does not check the semantic rules: an implementation does that. CI runs every case through the reference
+implementation in [`js/`](../js).

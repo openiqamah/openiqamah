@@ -1,0 +1,68 @@
+# openiqamah
+
+Read and validate [Open Iqamah](https://openiqamah.org) feeds: the iqamah times a masjid publishes at
+`/.well-known/iqamah.json`. This is the reference implementation of the
+[specification](https://github.com/openiqamah/openiqamah/blob/main/SPEC.md), and passes its
+[conformance suite](https://github.com/openiqamah/openiqamah/tree/main/conformance). It has no runtime dependencies,
+and runs in browsers and in Node 22 or later.
+
+It reads versions 0.1 and 0.2. **0.2 is a draft**, and may change until it is released.
+
+## Command line
+
+```bash
+npx openiqamah validate https://masjid.example.org/.well-known/iqamah.json
+```
+
+```bash
+npx openiqamah validate feed.json --now 2026-12-10T12:00:00Z --json
+```
+
+It prints every problem with its rule ID from the spec. The exit status is 0 when the feed can be used as it is, 1
+when it is rejected or items are dropped, and 2 for a usage error or a failed fetch. URLs are fetched with the
+protections in SPEC §5.2: HTTPS only, public addresses only, at most 3 redirects, 1 MiB and 10 seconds.
+
+## Library
+
+```js
+import { checkFeed, congregationsOn, jumuahOn, nextCongregation } from 'openiqamah';
+
+const result = checkFeed(bytes, { now: new Date() }); // bytes as fetched (Uint8Array), or a string
+if (!result.accepted) {
+  console.log(result.rejected); // { rule: 'days-order', path: '/days/3/date', message: '...' }
+} else {
+  result.dropped;  // items not to show, such as an iqamah before its adhan
+  result.warnings; // such as a feed that covers too few days
+  result.feed;     // the feed, without the dropped items
+
+  congregationsOn(result, '2026-12-11'); // every congregation that date, with its instant (a Date)
+  jumuahOn(result, '2026-12-25');        // { status: 'held' | 'cancelled' | 'unknown' | 'not-friday', ... }
+  nextCongregation(result, new Date());
+}
+```
+
+`checkFeed` follows SPEC §4.3 in order. It rejects a document that isn't UTF-8 I-JSON, isn't valid against its
+version's schema, names an unknown time zone or a date that doesn't exist, or lists dates out of order. It drops
+an iqamah before its adhan, Jumu'ah on a day that isn't a Friday, and a Friday that is both cancelled and scheduled.
+It never throws for a bad document.
+
+Times resolve to instants with the spec's rule for clock changes: a time that doesn't exist moves later by the gap,
+and one that happens twice is the first (`resolveTime`). A time from `24:00` is on the next date. Time zone offsets
+come from the platform's time zone data, through `Intl`; `masjid.timezone` is checked against the IANA release in
+`TZDB_VERSION`.
+
+### Fetching (Node)
+
+```js
+import { fetchFeed } from 'openiqamah/fetch';
+
+const { bytes, status, headers } = await fetchFeed(url, { etag: previous?.headers.etag });
+```
+
+`fetchFeed` refuses private, loopback, link-local and cloud metadata addresses, including IPv6 forms that carry
+them, and connects to the address it checked. Keep fetching the URL you were given: `finalUrl` is where it was
+redirected, which you must not store in its place (rule `poll-given-url`).
+
+## License
+
+[Apache-2.0](LICENSE)

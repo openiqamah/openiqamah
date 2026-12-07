@@ -48,6 +48,9 @@ jobs:
             echo "::error::A rule in site/_redirects could match /schema/"; exit 1
           fi
           grep -qx 'pages_build_output_dir = "./site"' wrangler.toml || { echo "::error::wrangler.toml must publish ./site"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # the oldest version js/ supports
       - name: Install locked tools
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
@@ -61,6 +64,18 @@ jobs:
           for f in site/draft/*.json; do ajv compile --spec=draft2020 --strict=true -s "$f"; done
       - name: The conformance suite matches SPEC.md and the schemas
         run: node conformance/lint.mjs
+      - name: The generated validators match the schemas
+        run: |
+          npm run generate --workspace js
+          if [ -n "$(git status --porcelain -- js/src/generated)" ]; then
+            git status --porcelain -- js/src/generated
+            echo "::error::js/src/generated is out of date: run npm run generate --workspace js, and commit the result"; exit 1
+          fi
+      - name: The reference implementation builds and passes the conformance suite
+        run: |
+          cmp LICENSE js/LICENSE
+          npm run build --workspace js
+          npm test --workspace js
       - name: A reader schema reads later minor versions only
         run: |
           t="$RUNNER_TEMP"; check() { ajv "$@" --spec=draft2020 --strict=true -s "$t/reader.json"; }

@@ -1,0 +1,48 @@
+name: publish-js
+
+# Publishes js/ to npm as "openiqamah" when a tag js-<version> is pushed, with npm trusted publishing: npm trusts
+# this workflow through OpenID Connect, so no npm token is stored anywhere, and the package gets a provenance
+# attestation that links it to this run. Before the first release, on npmjs.com: add this repository and workflow
+# as the package's trusted publisher. In this repository's settings: give the "npm" environment a required reviewer.
+
+on:
+  push:
+    tags: ["js-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # its npm supports trusted publishing (11.5 or later)
+      - name: The tag matches the package, is on main, and npm can publish without a token
+        run: |
+          version=$(jq -r .version js/package.json)
+          [ "$GITHUB_REF_NAME" = "js-$version" ] || { echo "::error::Tag $GITHUB_REF_NAME, but js/package.json is $version"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          npm --version | awk -F. '{ exit !($1 > 11 || ($1 == 11 && $2 >= 5)) }' || { echo "::error::npm $(npm --version) can't use trusted publishing"; exit 1; }
+      - name: Install locked tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate, build and test
+        run: |
+          npm run generate --workspace js
+          [ -z "$(git status --porcelain -- js/src/generated)" ] || { echo "::error::js/src/generated is out of date"; exit 1; }
+          npm run build --workspace js
+          npm test --workspace js
+      - name: Publish
+        run: |
+          version=$(jq -r .version js/package.json)
+          case "$version" in *-*) tag=next ;; *) tag=latest ;; esac
+          npm publish --workspace js --provenance --access public --tag "$tag"

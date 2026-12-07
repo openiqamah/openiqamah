@@ -28,6 +28,8 @@ Every 0.1 feed that is I-JSON is a valid 0.2 feed, with the same meaning, once i
 - The `live` workflow checks after each deploy, and weekly, that every released schema is served unchanged.
 - CI tools are installed from a lockfile; Dependabot and OpenSSF Scorecard watch the supply chain.
 - Added GOVERNANCE, CONTRIBUTING, SECURITY and CODE_OF_CONDUCT.
+- A reference implementation in `js/` (npm `openiqamah`): checks feeds as SPEC §4.3 says, resolves times to
+  instants, fetches URLs safely, and passes the conformance suite in CI.
 
 ## 0.1: 2026-12-07
 

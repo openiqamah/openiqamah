@@ -46,6 +46,8 @@ Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and 
 - [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
 - [`site/draft/0.2.json`](site/draft/0.2.json): the draft 0.2 schema, which may change until 0.2 is released.
 - [`conformance/`](conformance): test feeds for every rule, and the result an implementation must reach.
+- [`js/`](js): the reference implementation, a TypeScript library and command line with no runtime dependencies
+  (npm package `openiqamah`).
 - [`docs/decisions/`](docs/decisions): why the format is the way it is, where that isn't obvious.
 - [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 

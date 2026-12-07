@@ -25,6 +25,7 @@ repository.
 | `wrangler.toml`    | Tells Cloudflare Pages to publish `site/`, with no build step.                  |
 | `conformance/`     | Test feeds for every rule, and the outcome each must have.                     |
 | `docs/decisions/`  | Decision records: why the format is the way it is.                             |
+| `js/`              | The reference implementation (npm `openiqamah`). Tags `js-<version>` publish it. |
 
 To run the checks CI runs, install the locked tools without running their install scripts:
 
@@ -34,6 +35,16 @@ npm ci --ignore-scripts
 
 ```bash
 npx ajv validate --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/*.json"
+```
+
+After changing a schema, regenerate the reference implementation's validators, then build and test it:
+
+```bash
+npm run generate --workspace js
+```
+
+```bash
+npm run build --workspace js && npm test --workspace js
 ```
 
 ## Working on the next version
@@ -67,4 +78,4 @@ request:
    `README.md` and `site/index.html`, and `CHANGELOG.md`.
 
 After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the
-format) and pushes the tag. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.
+format) and pushes the tag. Libraries have their own tags: `js-<version>` publishes `js/` to npm, from `main` only. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.

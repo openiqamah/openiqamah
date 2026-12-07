@@ -1,0 +1,30 @@
+{
+  "name": "openiqamah",
+  "version": "0.2.0-draft.0",
+  "description": "Read and validate Open Iqamah feeds: masjid iqamah times. Reference implementation, with no runtime dependencies.",
+  "license": "Apache-2.0",
+  "homepage": "https://openiqamah.org",
+  "repository": { "type": "git", "url": "git+https://github.com/openiqamah/openiqamah.git", "directory": "js" },
+  "bugs": "https://github.com/openiqamah/openiqamah/issues",
+  "keywords": ["iqamah", "masjid", "mosque", "prayer times", "salah", "json schema"],
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./fetch": { "types": "./dist/fetch.d.ts", "default": "./dist/fetch.js" },
+    "./package.json": "./package.json"
+  },
+  "bin": { "openiqamah": "dist/cli.js" },
+  "files": ["dist", "LICENSE", "README.md"],
+  "sideEffects": false,
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "ajv": "8.20.0",
+    "typescript": "6.0.3"
+  }
+}

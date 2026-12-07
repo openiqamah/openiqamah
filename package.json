@@ -4,8 +4,11 @@
   "description": "Tools for checking this repository in CI. Not published.",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
+  "workspaces": [
+    "js"
+  ],
   "devDependencies": {
     "ajv": "8.20.0",
     "ajv-cli": "5.0.0"
