@@ -1,6 +1,7 @@
 name: live
 
-# Checks that openiqamah.org serves every released schema byte for byte, with the headers consumers rely on.
+# Checks that openiqamah.org serves every released schema byte for byte, with the headers consumers rely on, and
+# that its pages work in a browser (test/site.mjs).
 # It runs after each deploy of main and weekly. GitHub turns off scheduled workflows after 60 days without
 # activity in the repository, so the run after each deploy is the main check.
 
@@ -54,3 +55,22 @@ jobs:
             echo "checked $url"
           done < SHA256SUMS
           exit "$fail"
+
+  site:
+    # After the schemas: on a push, that job has waited for the deploy.
+    needs: schemas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install locked tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The site works in a browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome # installed on GitHub's Ubuntu runners
+        run: node test/site.mjs https://openiqamah.org

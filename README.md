@@ -35,6 +35,9 @@ Put a file at `https://<your website>/.well-known/iqamah.json` that looks like t
 ```
 
 Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and serve it over HTTPS. That's it.
+To make the file from a spreadsheet of times, use the [converter](https://openiqamah.org/convert/); to serve it from
+your host, see [how to publish](https://openiqamah.org/publish/); to check it, use the
+[validator](https://openiqamah.org/validator/).
 [`site/examples/full.json`](site/examples/full.json) shows every field, including Jumu'ah, special prayers and adhan times.
 
 ## Contents
@@ -51,7 +54,7 @@ Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and 
 - [`docs/decisions/`](docs/decisions): why the format is the way it is, where that isn't obvious.
 - [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 
-Check a feed with:
+Check a feed in your browser with the [validator](https://openiqamah.org/validator/), or against the schema with:
 
 ```bash
 curl -fsSO https://openiqamah.org/schema/0.1.json

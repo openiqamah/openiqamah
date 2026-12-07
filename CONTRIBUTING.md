@@ -26,6 +26,9 @@ repository.
 | `conformance/`     | Test feeds for every rule, and the outcome each must have.                     |
 | `docs/decisions/`  | Decision records: why the format is the way it is.                             |
 | `js/`              | The reference implementation (npm `openiqamah`). Tags `js-<version>` publish it. |
+| `site/validator/`, `site/convert/`, `site/publish/` | The validator, the CSV converter and the publishing guide.   |
+| `site/lib/`        | The built library the tool pages load. Generated: don't edit it by hand.        |
+| `test/site.mjs`    | Tests the site in a browser: on each pull request's preview, and after each deploy. |
 
 To run the checks CI runs, install the locked tools without running their install scripts:
 
@@ -45,6 +48,19 @@ npm run generate --workspace js
 
 ```bash
 npm run build --workspace js && npm test --workspace js
+```
+
+After changing `js/`, update the copy the site loads, and commit it:
+
+```bash
+npm run site --workspace js
+```
+
+To test the site in a browser, run the smoke test against a Cloudflare Pages preview (each pull request gets one). It
+uses Chrome, or the browser at `CHROME_PATH`:
+
+```bash
+node test/site.mjs https://<preview>.openiqamah.pages.dev
 ```
 
 ## Working on the next version

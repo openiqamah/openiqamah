@@ -4,7 +4,17 @@
 
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+# The validator and the converter run scripts from this site only, and enforce Trusted Types so that no feed text
+# can become HTML. "!" removes the policy above: two policies would both apply, and the first allows no scripts.
+# Only the validator may connect elsewhere, to fetch a feed over HTTPS when the user asks.
+/validator/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'
+/convert/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'
 
 # Released schemas never change (SPEC section 7), so caches may keep them for a year.
 # One block per schema in schema/SHA256SUMS, and no others: CI checks that they match.

@@ -1,2 +1,4 @@
-# Generated from the schemas by js/scripts/generate.mjs; CI checks they are up to date.
+# Generated: the validators from the schemas (js/scripts/generate.mjs), and the site's copy of the built
+# library (js/scripts/site.mjs). CI checks both are up to date.
 js/src/generated/** linguist-generated=true
+site/lib/** linguist-generated=true

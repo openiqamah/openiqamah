@@ -7,6 +7,8 @@ export { congregationsOn, jumuahOn, nextCongregation, oldestVersion } from './sc
 export type { JumuahStatus, Occurrence } from './schedule.js';
 export { addDays, dateIn, isRealDate, minutes, resolveTime, weekday } from './time.js';
 export { JsonError, decodeUtf8, parseIJson } from './json.js';
+export { fromSalahApi, parseCsv } from './salahapi.js';
+export type { DateFormat, SalahApiOptions, SalahApiResult } from './salahapi.js';
 export { TIMEZONES, TZDB_VERSION } from './generated/timezones.js';
 export { PRAYERS } from './types.js';
 export type * from './types.js';

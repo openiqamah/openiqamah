@@ -20,6 +20,7 @@
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "build": "tsc -p tsconfig.json",
+    "site": "node scripts/site.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {

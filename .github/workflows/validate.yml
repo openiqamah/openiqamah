@@ -76,6 +76,13 @@ jobs:
           cmp LICENSE js/LICENSE
           npm run build --workspace js
           npm test --workspace js
+      - name: The site's copy of the library matches the build
+        run: |
+          npm run site --workspace js
+          if [ -n "$(git status --porcelain -- site/lib)" ]; then
+            git status --porcelain -- site/lib
+            echo "::error::site/lib is out of date: run npm run build --workspace js, then npm run site --workspace js, and commit the result"; exit 1
+          fi
       - name: A reader schema reads later minor versions only
         run: |
           t="$RUNNER_TEMP"; check() { ajv "$@" --spec=draft2020 --strict=true -s "$t/reader.json"; }

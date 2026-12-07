@@ -30,6 +30,9 @@ Every 0.1 feed that is I-JSON is a valid 0.2 feed, with the same meaning, once i
 - Added GOVERNANCE, CONTRIBUTING, SECURITY and CODE_OF_CONDUCT.
 - A reference implementation in `js/` (npm `openiqamah`): checks feeds as SPEC §4.3 says, resolves times to
   instants, fetches URLs safely, and passes the conformance suite in CI.
+- Tools on openiqamah.org, running in the browser with the reference implementation: a validator (`/validator/`),
+  a converter from SalahAPI CSV (`/convert/`), and a guide to publishing on common hosts (`/publish/`). They load
+  scripts from the site only, with Trusted Types enforced, and are tested in a browser on every preview and deploy.
 
 ## 0.1: 2026-12-07
 

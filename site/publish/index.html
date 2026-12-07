@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>How to publish a feed · Open Iqamah</title>
+<meta name="description" content="Serve your masjid's iqamah feed at /.well-known/iqamah.json, on your own server, a static host or a website builder.">
+<link rel="stylesheet" href="/assets/tools.css">
+</head>
+<body>
+<main>
+  <p class="crumbs"><a href="/">Open Iqamah</a></p>
+  <h1>How to publish a feed</h1>
+  <p class="lead">A feed is one JSON file on your masjid's website, at <code>https://&lt;your website&gt;/.well-known/iqamah.json</code>.
+    Apps, websites and screens find it there.</p>
+
+  <ol>
+    <li><strong>Make the file.</strong> Turn a spreadsheet of times into a feed with the <a href="/convert/">converter</a>,
+      or get it from the vendor who keeps your times.</li>
+    <li><strong>Put it on your website,</strong> with one of the recipes below.</li>
+    <li><strong>Check it.</strong> Open the <a href="/validator/">validator</a> and fetch your feed's URL. It checks the
+      file and how it is served.</li>
+  </ol>
+
+  <h2>What the server must do</h2>
+  <div class="table"><table>
+    <thead><tr><th>Rule</th><th>Level</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td><code>https</code></td><td>must</td><td>Serve it over HTTPS.</td></tr>
+      <tr><td><code>media-type</code></td><td>must</td><td>Send <code>Content-Type: application/json</code>.</td></tr>
+      <tr><td><code>size-limit</code></td><td>must</td><td>Keep it under 1 MiB. A year of daily times from the converter is about 170 KB.</td></tr>
+      <tr><td><code>cors</code></td><td>should</td><td>Send <code>Access-Control-Allow-Origin: *</code>, so that websites and screens can read it from a browser.</td></tr>
+      <tr><td><code>caching</code></td><td>should</td><td>Send <code>Cache-Control</code> with a <code>max-age</code> from 300 to 86400 seconds, and an <code>ETag</code> or <code>Last-Modified</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The recipes use <code>max-age=3600</code>: apps check for changes about once an hour. Use 300 if your times
+    change at short notice.</p>
+
+  <h2>Your own web server</h2>
+
+  <h3>Apache</h3>
+  <p>Put <code>iqamah.json</code> in a folder named <code>.well-known</code> at the top of your website. In the same
+    folder, add a file named <code>.htaccess</code>:</p>
+  <pre><code>&lt;Files "iqamah.json"&gt;
+  ForceType application/json
+  Header set Access-Control-Allow-Origin "*"
+  Header set Cache-Control "public, max-age=3600"
+&lt;/Files&gt;</code></pre>
+  <p class="hint"><code>Header</code> needs <code>mod_headers</code>, which most hosts enable. Apache sends
+    <code>ETag</code> and <code>Last-Modified</code> for files by itself.</p>
+
+  <h3>nginx</h3>
+  <p>In the <code>server</code> block of your website:</p>
+  <pre><code>location = /.well-known/iqamah.json {
+    types { }
+    default_type application/json;
+    add_header Access-Control-Allow-Origin "*";
+    add_header Cache-Control "public, max-age=3600";
+}</code></pre>
+  <p class="hint">An <code>add_header</code> in a <code>location</code> replaces every <code>add_header</code> from the
+    <code>server</code> block for that location: repeat any you need, such as <code>Strict-Transport-Security</code>.</p>
+
+  <h2>Static hosting</h2>
+
+  <h3>Cloudflare Pages</h3>
+  <p>Put the file at <code>.well-known/iqamah.json</code> in the folder you publish, and add a file named
+    <code>_headers</code> to that folder:</p>
+  <pre><code>/.well-known/iqamah.json
+  Cache-Control: public, max-age=3600</code></pre>
+  <p class="hint">Pages already sends <code>Access-Control-Allow-Origin: *</code>, the content type and an
+    <code>ETag</code>.</p>
+
+  <h3>Netlify</h3>
+  <p>Put the file at <code>.well-known/iqamah.json</code> in your publish directory, and add a file named
+    <code>_headers</code> to that directory:</p>
+  <pre><code>/.well-known/iqamah.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600</code></pre>
+
+  <h3>GitHub Pages</h3>
+  <p>Put the file at <code>.well-known/iqamah.json</code> in the repository, and add an empty file named
+    <code>.nojekyll</code> at the top of it. Without it, GitHub's Jekyll build leaves out folders whose names start
+    with a dot. GitHub Pages doesn't let you set headers, but what it sends by default works.</p>
+
+  <h2>Website builders</h2>
+
+  <h3>WordPress</h3>
+  <p>On a WordPress site you host, upload <code>iqamah.json</code> to a <code>.well-known</code> folder in the folder
+    WordPress is installed in, with your host's file manager or SFTP, and follow the Apache or nginx recipe above. An
+    Open Iqamah plugin for WordPress, which makes the feed from a weekly timetable, is being built.</p>
+
+  <h3>Wix, Squarespace, and others without <code>/.well-known/</code></h3>
+  <p>Many website builders can't serve a file at <code>/.well-known/</code>. Host the feed somewhere else, such as
+    GitHub Pages or your times vendor, and link to it from your home page, inside <code>&lt;head&gt;</code>
+    (SPEC §2.2):</p>
+  <pre><code>&lt;link rel="iqamah" href="https://example.github.io/masjid/iqamah.json"&gt;</code></pre>
+  <ul>
+    <li><strong>Squarespace:</strong> add it in <em>Code Injection</em>, in the header box, on the Core, Plus or Advanced
+      plans.</li>
+    <li><strong>Wix:</strong> add it as <em>Custom Code</em> in the head of your home page, from your site's settings.
+      Wix allows this on premium plans with your own domain.</li>
+  </ul>
+  <p>Use an absolute <code>https://</code> URL, and link to one feed only. Apps go back to your home page from time to
+    time: to move the feed or stop using a vendor, change or remove the link (§4.1).</p>
+
+  <h2>Keeping it current</h2>
+  <ul>
+    <li>A feed should cover at least the next 14 days, and 30 to 60 is better (rule <code>days-coverage</code>).
+      Apps never guess times past the last date.</li>
+    <li>When you add days, remove past ones (rule <code>days-rolling</code>), and change <code>updatedAt</code>.</li>
+    <li>After each change, fetch your URL in the <a href="/validator/">validator</a>.</li>
+  </ul>
+
+  <footer>The rules are in <a href="https://github.com/openiqamah/openiqamah/blob/main/SPEC.md#2-publishing-a-feed">SPEC §2</a>.
+    Something missing or wrong for your host? <a href="https://github.com/openiqamah/openiqamah/issues">Open an issue</a>.</footer>
+</main>
+</body>
+</html>

@@ -8,6 +8,11 @@ and runs in browsers and in Node 22 or later.
 
 It reads versions 0.1 and 0.2. **0.2 is a draft**, and may change until it is released.
 
+> **Not on npm yet.** Until its first release is announced, run it from a clone of
+> [the repository](https://github.com/openiqamah/openiqamah): `npm ci --ignore-scripts`, then
+> `npm run build --workspace js`, then `node js/dist/cli.js validate <file or URL>`. Don't install a package named
+> `openiqamah` before then: it might not be this one.
+
 ## Command line
 
 ```bash
