@@ -1,0 +1,5 @@
+{
+  "description": "Websites of masjids that publish an Open Iqamah feed. Find each feed as SPEC section 4.1 says: the website's /.well-known/iqamah.json, or the feed its home page links to. To add a website, see https://github.com/openiqamah/openiqamah/tree/main/directory",
+  "websites": [
+  ]
+}

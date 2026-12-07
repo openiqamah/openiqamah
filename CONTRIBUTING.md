@@ -27,6 +27,7 @@ repository.
 | `docs/decisions/`  | Decision records: why the format is the way it is.                             |
 | `js/`              | The reference implementation (npm `openiqamah`). Tags `js-<version>` publish it. |
 | `site/validator/`, `site/convert/`, `site/publish/` | The validator, the CSV converter and the publishing guide.   |
+| `site/directory.json`, `directory/` | Websites of masjids with a feed, and the checker that finds and checks them.   |
 | `site/lib/`        | The built library the tool pages load. Generated: don't edit it by hand.        |
 | `test/site.mjs`    | Tests the site in a browser: on each pull request's preview, and after each deploy. |
 

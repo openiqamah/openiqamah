@@ -49,6 +49,7 @@ your host, see [how to publish](https://openiqamah.org/publish/); to check it, u
 - [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
 - [`site/draft/0.2.json`](site/draft/0.2.json): the draft 0.2 schema, which may change until 0.2 is released.
 - [`conformance/`](conformance): test feeds for every rule, and the result an implementation must reach.
+- [`directory/`](directory): how a masjid's website is added to the directory at `https://openiqamah.org/directory.json`.
 - [`js/`](js): the reference implementation, a TypeScript library and command line with no runtime dependencies
   (npm package `openiqamah`).
 - [`docs/decisions/`](docs/decisions): why the format is the way it is, where that isn't obvious.

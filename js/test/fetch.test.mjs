@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { FetchError, fetchFeed, isPublicAddress } from '../dist/fetch.js';
+import { FetchError, feedLinks, fetchFeed, findFeed, isPublicAddress } from '../dist/fetch.js';
 
 test('isPublicAddress', () => {
   const allowed = ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '2002:808:808::1'];
@@ -117,3 +117,49 @@ test('errors are FetchErrors', async () => {
   await assert.rejects(fetchFeed(url('/missing'), local()), (e) => e instanceof FetchError && /404/.test(e.message));
   await assert.rejects(fetchFeed('https://feed.test/', { resolve: async () => [] }), FetchError);
 });
+
+test('feedLinks reads Link headers and <link> elements whose rel includes iqamah', () => {
+  const html = `<!doctype html><html><head>
+    <link rel="stylesheet" href="/a.css">
+    <!-- <link rel="iqamah" href="https://commented.example/feed.json"> -->
+    <LINK REL='alternate IQAMAH' HREF='https://vendor.example/feeds/1.json?a=1&amp;b=2'>
+    <link href=https://vendor.example/feeds/1.json?a=1&b=2 rel=iqamah>
+    </head><body><link rel="iqamah" href="https://body.example/ignored.json"></body></html>`;
+  assert.deepEqual(feedLinks(html), ['https://vendor.example/feeds/1.json?a=1&b=2']);
+  assert.deepEqual(feedLinks('', '<https://a.example/f.json>; rel="iqamah", <https://b.example/>; rel=preload'), ['https://a.example/f.json']);
+  assert.deepEqual(feedLinks('', ['<https://a.example/f.json>; rel="next iqamah"', '<https://c.example/f.json>; rel=iqamah']),
+    ['https://a.example/f.json', 'https://c.example/f.json']);
+  assert.deepEqual(feedLinks('<link rel="iqamahs" href="x"><link rel="iqamah">'), []);
+});
+
+test('findFeed: the well-known URL first, then the one link on the home page', async () => {
+  const feed = (req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end('{"openiqamah":"0.2"}');
+  const home = (links, header) => (req, res) =>
+    res.writeHead(200, { 'content-type': 'text/html', ...(header ? { link: header } : {}) })
+      .end(`<html><head>${links.map((l) => `<link rel="iqamah" href="${l}">`).join('')}</head></html>`);
+
+  routes.set('/.well-known/iqamah.json', feed);
+  routes.set('/', home([url('/elsewhere.json')]));
+  let found = await findFeed(`https://feed.test:${port}`, local());
+  assert.deepEqual([found.via, found.url], ['well-known', url('/.well-known/iqamah.json')]);
+
+  // An HTML page at the well-known path is not a feed.
+  routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>'));
+  routes.set('/elsewhere.json', feed);
+  found = await findFeed(`https://feed.test:${port}/some/page`, local());
+  assert.deepEqual([found.via, found.url], ['home-link', url('/elsewhere.json')]);
+
+  routes.delete('/.well-known/iqamah.json');
+  routes.set('/', home([], `<${url('/elsewhere.json', 'other.test')}>; rel="iqamah"`));
+  found = await findFeed(`https://feed.test:${port}`, local());
+  assert.deepEqual([found.via, found.url], ['home-link', url('/elsewhere.json', 'other.test')]);
+
+  routes.set('/', home([url('/a.json'), url('/b.json')]));
+  await assert.rejects(findFeed(`https://feed.test:${port}`, local()), /links to 2 feeds/);
+  routes.set('/', home(['/relative.json']));
+  await assert.rejects(findFeed(`https://feed.test:${port}`, local()), /not an absolute https/);
+  routes.set('/', home([]));
+  await assert.rejects(findFeed(`https://feed.test:${port}`, local()), /no rel="iqamah" link/);
+  await assert.rejects(findFeed('http://feed.test/', local()), refusedBy('ssrf'));
+});
+

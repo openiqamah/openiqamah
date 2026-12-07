@@ -101,10 +101,17 @@ async function report(page) {
 // The landing page links to the tools.
 {
   const opened = await open('/');
-  for (const path of ['/validator/', '/convert/', '/publish/']) {
+  for (const path of ['/validator/', '/convert/', '/publish/', '/directory.json']) {
     const links = await opened.page.locator(`a[href="${path}"]`).count();
     expect(`/ links to ${path}`, () => assert.ok(links));
   }
+  // The directory is JSON that apps can read from a browser.
+  const directory = await opened.page.request.get(`${base}/directory.json`);
+  const listed = await directory.json().catch(() => undefined);
+  expect('/directory.json is readable cross-origin', () => {
+    assert.equal(directory.headers()['access-control-allow-origin'], '*');
+    assert.ok(Array.isArray(listed?.websites));
+  });
   await close('/', opened);
 }
 

@@ -68,6 +68,16 @@ const { bytes, status, headers } = await fetchFeed(url, { etag: previous?.header
 them, and connects to the address it checked. Keep fetching the URL you were given: `finalUrl` is where it was
 redirected, which you must not store in its place (rule `poll-given-url`).
 
+To find a masjid's feed from its website (SPEC §4.1), use `findFeed`. It tries `/.well-known/iqamah.json`, then the
+one feed the home page links to with `rel="iqamah"`. A feed found this way speaks for that website (§4.4).
+
+```js
+import { findFeed } from 'openiqamah/fetch';
+
+const { url, via, bytes } = await findFeed('https://masjid.example.org');
+// Keep fetching `url`. If `via` is 'home-link', check the home page again at least every 7 days (home-link-recheck).
+```
+
 ## License
 
 [Apache-2.0](LICENSE)

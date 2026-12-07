@@ -1,0 +1,57 @@
+name: directory comment
+
+# Posts the "directory" check's results on the pull request it checked. That check ran the pull request's own code,
+# maybe from a fork, so its results are untrusted. This workflow runs only code from main: it reads the results with
+# directory/render.mjs, which keeps known fields and shows every string as inline code, and it comments only on the
+# pull request whose head is the commit that was checked.
+
+on:
+  workflow_run:
+    workflows: [directory]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # the results artifact
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: directory-results
+          path: ${{ runner.temp }}/results # outside the checkout, so nothing in it can replace the code that runs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          dir="$RUNNER_TEMP/results"
+          pr=$(head -c 12 "$dir/pr.txt" | tr -cd '0-9')
+          [ -n "$pr" ] || { echo "::error::The results name no pull request"; exit 1; }
+          # The number comes from the untrusted run: use it only if that pull request's head is the commit checked.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
+          [ "$head" = "$HEAD_SHA" ] || { echo "Pull request $pr has moved on from $HEAD_SHA: not commenting."; exit 0; }
+          marker='<!-- openiqamah directory check -->'
+          {
+            echo "$marker"
+            echo "**Directory check** of the websites this pull request adds, at $HEAD_SHA:"
+            echo
+            node directory/render.mjs "$dir/results.json"
+          } > "$RUNNER_TEMP/body.md"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          fi

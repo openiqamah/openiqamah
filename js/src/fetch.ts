@@ -35,6 +35,8 @@ export interface FetchOptions {
   /** Sent as If-Modified-Since, from an earlier response. */
   lastModified?: string;
   userAgent?: string;
+  /** Default `application/json`. */
+  accept?: string;
   /** For tests: resolves a host name to its addresses. */
   resolve?: (host: string) => Promise<string[]>;
   /** For tests: decides whether an address may be connected to. */
@@ -152,6 +154,79 @@ export async function fetchFeed(urlText: string, options: FetchOptions = {}): Pr
   }
 }
 
+export interface FoundFeed extends FetchResult {
+  /** How the feed was found (SPEC §4.1). `url` is the URL to keep fetching: the well-known URL, or the link's target. */
+  via: 'well-known' | 'home-link';
+}
+
+/** A home page's feed links (SPEC §2.2): `Link` headers and `<link>` elements whose rel includes `iqamah`. */
+export function feedLinks(html: string, linkHeader?: string | string[]): string[] {
+  const found: string[] = [];
+  const header = Array.isArray(linkHeader) ? linkHeader.join(', ') : linkHeader ?? '';
+  for (const m of header.matchAll(/<([^>]*)>((?:\s*;\s*[^;,]*)*)/g)) {
+    const rel = /;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/i.exec(m[2] ?? '');
+    if (rel && hasIqamah(rel[1] ?? rel[2] ?? '')) found.push(m[1] ?? '');
+  }
+  const head = html.replace(/<!--[\s\S]*?-->/g, '').split(/<\/head\s*>/i)[0] ?? '';
+  for (const tag of head.matchAll(/<link\b([^>]*)>/gi)) {
+    const attributes = new Map<string, string>();
+    for (const a of (tag[1] ?? '').matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+)))?/g)) {
+      const name = (a[1] ?? '').toLowerCase();
+      if (!attributes.has(name)) attributes.set(name, decodeEntities(a[2] ?? a[3] ?? a[4] ?? ''));
+    }
+    if (hasIqamah(attributes.get('rel') ?? '') && attributes.has('href')) found.push(attributes.get('href') ?? '');
+  }
+  return [...new Set(found.map((u) => u.trim()))];
+}
+
+/** Whether a body starts like a JSON object: `{`, after any whitespace or byte order mark. */
+function isJsonObject(bytes: Uint8Array): boolean {
+  let i = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d) i++;
+  return bytes[i] === 0x7b;
+}
+
+const hasIqamah = (rel: string) => rel.toLowerCase().split(/\s+/).includes('iqamah');
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|quot|apos|lt|gt));/gi, (whole, dec, hex, name) => {
+    if (dec || hex) {
+      const code = parseInt(dec ?? hex, dec ? 10 : 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' } as Record<string, string>)[String(name).toLowerCase()] ?? whole;
+  });
+}
+
+/**
+ * Finds the feed of a masjid's website as SPEC §4.1 says: its well-known URL, or else the one feed its home page links
+ * to. The feed found this way speaks for that website (§4.4). Throws FetchError when there is none.
+ */
+export async function findFeed(website: string, options: FetchOptions = {}): Promise<FoundFeed> {
+  const origin = checkUrl(website).origin;
+  try {
+    const found = await fetchFeed(`${origin}/.well-known/iqamah.json`, options);
+    // Some hosts answer every path with an HTML page: that is not a feed, so look for a home page link instead.
+    if (found.status === 304 || isJsonObject(found.bytes)) return { ...found, via: 'well-known' };
+  } catch (e) {
+    // A feed that is there but too large is still the feed, and is rejected (rule size-limit).
+    if (!(e instanceof FetchError) || e.rule) throw e;
+  }
+  let home: FetchResult;
+  try {
+    // A home page may be larger than a feed; only its <head> matters.
+    home = await fetchFeed(`${origin}/`, { ...options, accept: 'text/html', maxBytes: 4 * (options.maxBytes ?? MAX_BYTES) });
+  } catch (e) {
+    throw new FetchError(`No feed at ${origin}/.well-known/iqamah.json, and the home page could not be read: ${(e as Error).message}`);
+  }
+  const links = feedLinks(new TextDecoder().decode(home.bytes), home.headers.link);
+  if (!links.length) throw new FetchError(`No feed at ${origin}/.well-known/iqamah.json, and the home page has no rel="iqamah" link.`);
+  if (links.length > 1) throw new FetchError(`The home page links to ${links.length} feeds, so all are ignored (rule home-link).`);
+  const target = links[0] as string;
+  if (!/^https:\/\//i.test(target)) throw new FetchError(`The home page links to ${target}, which is not an absolute https:// URL (rule home-link).`);
+  return { ...(await fetchFeed(target, options)), via: 'home-link' };
+}
+
 interface Response {
   status: number;
   headers: IncomingHttpHeaders;
@@ -161,7 +236,7 @@ interface Response {
 function get(url: URL, address: string, options: FetchOptions, signal: AbortSignal, maxBytes: number): Promise<Response> {
   const family = isIP(address);
   const headers: Record<string, string> = {
-    accept: 'application/json',
+    accept: options.accept ?? 'application/json',
     'accept-encoding': 'gzip, deflate, br',
     'user-agent': options.userAgent ?? 'openiqamah (+https://openiqamah.org)',
   };
