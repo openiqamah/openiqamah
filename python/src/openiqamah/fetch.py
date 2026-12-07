@@ -12,7 +12,6 @@ Proxy settings (HTTPS_PROXY) are ignored on purpose: a proxy would resolve the h
 
 from __future__ import annotations
 
-import concurrent.futures
 import http.client
 import ipaddress
 import re
@@ -66,8 +65,8 @@ _BLOCKED = [ipaddress.ip_network(n) for n in (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
     "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
     "224.0.0.0/4", "240.0.0.0/4",
-    "::/128", "::1/128", "::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "fc00::/7", "fe80::/10",
-    "fec0::/10", "ff00::/8",
+    "::/128", "::1/128", "::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "3fff::/20", "fc00::/7",
+    "fe80::/10", "fec0::/10", "ff00::/8",
 )]
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
@@ -93,23 +92,34 @@ def is_public_address(address: str) -> bool:
     return ip in _GLOBAL_UNICAST
 
 
-def _check_url(text: str) -> SplitResult:
+def _check_url(text: str, base: str | None = None) -> SplitResult:
+    """Checks a URL, or a redirect's Location resolved against `base`."""
     try:
+        text = urljoin(base, text) if base is not None else text
+        text.encode("utf-8")  # refuses lone surrogates, as from &#xD800; in a home page link
         url = urlsplit(text)
         host, _ = url.hostname, url.port  # .port raises for a port that isn't a number from 0 to 65535
-    except ValueError:
-        raise FetchError(f"Not a URL: {text}") from None
+    except ValueError:  # UnicodeError is one
+        raise FetchError(f"Not a URL: {text!r}") from None
     if url.scheme.lower() != "https":
         raise FetchError(f"Only https:// URLs can be fetched, not {url.scheme or text}", "ssrf")
     if url.username is not None or url.password is not None:
         raise FetchError("A URL with a user name or password is refused.", "ssrf")
-    if not host:
-        raise FetchError(f"Not a URL: {text}")
+    if not host or any(c in host for c in "%\\") or any(ord(c) <= 0x20 or 0x7F <= ord(c) <= 0x9F for c in host):
+        # No zone IDs, and no control characters: some libraries cut a host name at a NUL.
+        raise FetchError(f"Not a host name: {host!r}")
     return url
+
+
+# Characters that IDNA 2003, which Python uses, maps differently from browsers and the JavaScript library (UTS 46):
+# the same URL would reach another host than they do, and the feed would speak for the wrong one (SPEC 4.4).
+_IDNA_DEVIATIONS = "\u00df\u1e9e\u03c2\u200c\u200d"
 
 
 def _ascii_host(url: SplitResult) -> str:
     host = url.hostname or ""
+    if any(c in host for c in _IDNA_DEVIATIONS):
+        raise FetchError(f"The host name {host!r} has a character that programs read in different ways (IDNA).")
     try:
         return host if host.isascii() else host.encode("idna").decode("ascii")
     except UnicodeError:
@@ -136,25 +146,39 @@ class _Deadline:
 
 
 def _resolve(resolve: Callable[[str], list[str]], host: str, deadline: _Deadline) -> list[str]:
-    """Runs the resolver in a thread, so that a slow DNS server can't outlast the deadline."""
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    try:
-        return list(pool.submit(resolve, host).result(timeout=deadline.left()))
-    except concurrent.futures.TimeoutError:
-        raise deadline.error() from None
-    except OSError as e:
-        raise FetchError(f"{host} could not be resolved: {e}") from None
-    finally:
-        pool.shutdown(wait=False)
+    """
+    Runs the resolver in a daemon thread, so that a slow DNS server can't outlast the deadline, nor keep the program
+    from exiting.
+    """
+    outcome: list[object] = []
+
+    def run() -> None:
+        try:
+            outcome.append(list(resolve(host)))
+        except BaseException as e:  # noqa: BLE001 -- handed to the calling thread
+            outcome.append(e)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(deadline.left())
+    if not outcome:
+        raise deadline.error()
+    if isinstance(outcome[0], (OSError, ValueError)):  # ValueError: the idna codec refuses the name
+        raise FetchError(f"{host} could not be resolved: {outcome[0]}") from None
+    if isinstance(outcome[0], BaseException):
+        raise outcome[0]
+    return outcome[0]  # type: ignore[return-value]
 
 
 class _PinnedConnection(http.client.HTTPSConnection):
     """Connects to the address that was checked; TLS still verifies the certificate for the URL's host name."""
 
-    def __init__(self, host: str, port: int, address: str, context: ssl.SSLContext, timeout: float) -> None:
+    def __init__(self, host: str, port: int, address: str, context: ssl.SSLContext, timeout: float,
+                 expired: threading.Event) -> None:
         super().__init__(host, port, timeout=timeout, context=context)
         self._address = address
         self._tls = context
+        self._expired = expired
         self.handle: socket.socket | None = None
         """A second handle on the connection's socket, to end it at the deadline: getresponse() may close the first."""
 
@@ -162,6 +186,9 @@ class _PinnedConnection(http.client.HTTPSConnection):
         raw = socket.create_connection((self._address, self.port), self.timeout)
         try:
             self.handle = raw.dup()
+            # The watchdog sets `expired` before it looks for `handle`: if it fired before `handle` was set, stop here.
+            if self._expired.is_set():
+                raise OSError("the deadline passed while connecting")
             self.sock = self._tls.wrap_socket(raw, server_hostname=self.host)
         except BaseException:
             raw.close()
@@ -214,6 +241,8 @@ def _read_body(response: http.client.HTTPResponse, encoding: str, max_bytes: int
                     raise FetchError("Reading the feed failed: there is data after the deflate stream.")
                 raw, decoder = decoder.unused_data, _decoder(encoding)  # gzip allows several members, one after another
                 assert decoder is not None
+    if response.length:  # bytes the Content-Length promised that never came
+        raise FetchError("Reading the feed failed: the body ends before its Content-Length.")
     if decoder is not None:
         keep(decoder.flush())
         if not decoder.eof:
@@ -223,27 +252,29 @@ def _read_body(response: http.client.HTTPResponse, encoding: str, max_bytes: int
 
 def _get(url: SplitResult, host: str, address: str, options: _Options, deadline: _Deadline, max_bytes: int,
          accept: str) -> _Response:
-    target = quote(url.path or "/", safe="!$%&'()*+,/:;=@~") + (f"?{quote(url.query, safe='!$%&()*+,/:;=?@~')}" if url.query else "")
-    headers = {"Accept": accept, "Accept-Encoding": "gzip, deflate", "User-Agent": options.user_agent}
-    if options.etag:
-        headers["If-None-Match"] = options.etag
-    if options.last_modified:
-        headers["If-Modified-Since"] = options.last_modified
-    connection = _PinnedConnection(host, url.port or 443, address, options.context, deadline.left())
-    # A watchdog ends the connection at the deadline, however slowly the server sends.
     expired = threading.Event()
+    connection: _PinnedConnection | None = None
 
     def stop() -> None:
         expired.set()
-        if connection.handle is not None:
+        if connection is not None and connection.handle is not None:
             try:
                 connection.handle.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
+
+    # A watchdog ends the connection at the deadline, however slowly the server sends.
     watchdog = threading.Timer(deadline.left(), stop)
     watchdog.daemon = True
     watchdog.start()
     try:
+        target = quote(url.path or "/", safe="!$%&'()*+,/:;=@~") + (f"?{quote(url.query, safe='!$%&()*+,/:;=?@~')}" if url.query else "")
+        headers = {"Accept": accept, "Accept-Encoding": "gzip, deflate", "User-Agent": options.user_agent}
+        if options.etag:
+            headers["If-None-Match"] = options.etag
+        if options.last_modified:
+            headers["If-Modified-Since"] = options.last_modified
+        connection = _PinnedConnection(host, url.port or 443, address, options.context, deadline.left(), expired)
         connection.request("GET", target, headers=headers)
         response = connection.getresponse()
         names = {name.lower() for name in response.headers}
@@ -257,17 +288,20 @@ def _get(url: SplitResult, host: str, address: str, options: _Options, deadline:
             raise deadline.error()
         return _Response(200, found, body)
     except FetchError:
+        if expired.is_set():
+            raise deadline.error() from None  # the deadline, rather than what it caused, is the reason
         raise
     except (OSError, ValueError, http.client.HTTPException, zlib.error) as e:
         if expired.is_set():
-            raise deadline.error() from None  # the deadline, rather than what it caused, is the reason
+            raise deadline.error() from None
         raise FetchError(f"Fetching {url.geturl()} failed: {e}") from None
     finally:
         watchdog.cancel()
         watchdog.join()  # so that it can't act on a socket closed below
-        connection.close()
-        if connection.handle is not None:
-            connection.handle.close()
+        if connection is not None:
+            connection.close()
+            if connection.handle is not None:
+                connection.handle.close()
 
 
 @dataclass(frozen=True)
@@ -332,7 +366,7 @@ def _fetch(url_text: str, options: _Options, accept: str, max_bytes: int) -> Fet
             location = response.headers.get("location")
             if not location:
                 raise FetchError(f"A {response.status} redirect without a Location.")
-            url = _check_url(urljoin(url.geturl(), location))
+            url = _check_url(location, base=url.geturl())
             redirects += 1
             continue
         if response.status not in (200, 304):
@@ -340,11 +374,11 @@ def _fetch(url_text: str, options: _Options, accept: str, max_bytes: int) -> Fet
         return FetchResult(url_text, url.geturl(), response.status, response.headers, response.body)  # type: ignore[arg-type]
 
 
-_LINK_HEADER = re.compile(r"<([^>]*)>((?:\s*;\s*[^;,]*)*)")
+# Each pattern stops at the next "<", so that no input makes it scan the rest of the page from every start.
+_LINK_HEADER = re.compile(r"<([^<>]*)>((?:\s*;\s*[^;,]*)*)")
 _REL_PARAMETER = re.compile(r';\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))', re.IGNORECASE)
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _HEAD_END = re.compile(r"</head\s*>", re.IGNORECASE)
-_LINK_TAG = re.compile(r"<link\b([^>]*)>", re.IGNORECASE)
+_LINK_TAG = re.compile(r"<link\b([^<>]*)>", re.IGNORECASE)
 _ATTRIBUTE = re.compile(r"""([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+)))?""")
 _ENTITY = re.compile(r"&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(amp|quot|apos|lt|gt));", re.IGNORECASE)
 _NAMED = {"amp": "&", "quot": '"', "apos": "'", "lt": "<", "gt": ">"}
@@ -363,6 +397,20 @@ def _decode_entities(text: str) -> str:
     return _ENTITY.sub(one, text)
 
 
+def _without_comments(html: str) -> str:
+    """The text outside HTML comments. A comment that is never closed runs to the end, as in a browser."""
+    kept: list[str] = []
+    i = 0
+    while (start := html.find("<!--", i)) >= 0:
+        kept.append(html[i:start])
+        end = html.find("-->", start + 4)
+        if end < 0:
+            return "".join(kept)
+        i = end + 3
+    kept.append(html[i:])
+    return "".join(kept)
+
+
 def feed_links(html: str, link_header: str | None = None) -> list[str]:
     """A home page's feed links (SPEC 2.2): `Link` headers and `<link>` elements whose rel includes `iqamah`."""
     found: list[str] = []
@@ -370,7 +418,7 @@ def feed_links(html: str, link_header: str | None = None) -> list[str]:
         rel = _REL_PARAMETER.search(m[2] or "")
         if rel and _has_iqamah(rel[1] if rel[1] is not None else rel[2]):
             found.append(m[1])
-    head = _HEAD_END.split(_COMMENT.sub("", html), 1)[0]
+    head = _HEAD_END.split(_without_comments(html), 1)[0]
     for tag in _LINK_TAG.finditer(head):
         attributes: dict[str, str] = {}
         for a in _ATTRIBUTE.finditer(tag[1]):

@@ -66,7 +66,7 @@ for (const [network, prefix] of [
 ] as const) blocked.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
   ['::', 128], ['::1', 128], ['::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32],
-  ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  ['3fff::', 20], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
 ] as const) blocked.addSubnet(network, prefix, 'ipv6');
 
 function expandIpv6(address: string): number[] {
@@ -163,12 +163,13 @@ export interface FoundFeed extends FetchResult {
 export function feedLinks(html: string, linkHeader?: string | string[]): string[] {
   const found: string[] = [];
   const header = Array.isArray(linkHeader) ? linkHeader.join(', ') : linkHeader ?? '';
-  for (const m of header.matchAll(/<([^>]*)>((?:\s*;\s*[^;,]*)*)/g)) {
+  // Each pattern stops at the next "<", so that no input makes it scan the rest of the page from every start.
+  for (const m of header.matchAll(/<([^<>]*)>((?:\s*;\s*[^;,]*)*)/g)) {
     const rel = /;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/i.exec(m[2] ?? '');
     if (rel && hasIqamah(rel[1] ?? rel[2] ?? '')) found.push(m[1] ?? '');
   }
-  const head = html.replace(/<!--[\s\S]*?-->/g, '').split(/<\/head\s*>/i)[0] ?? '';
-  for (const tag of head.matchAll(/<link\b([^>]*)>/gi)) {
+  const head = withoutComments(html).split(/<\/head\s*>/i)[0] ?? '';
+  for (const tag of head.matchAll(/<link\b([^<>]*)>/gi)) {
     const attributes = new Map<string, string>();
     for (const a of (tag[1] ?? '').matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+)))?/g)) {
       const name = (a[1] ?? '').toLowerCase();
@@ -177,6 +178,19 @@ export function feedLinks(html: string, linkHeader?: string | string[]): string[
     if (hasIqamah(attributes.get('rel') ?? '') && attributes.has('href')) found.push(attributes.get('href') ?? '');
   }
   return [...new Set(found.map((u) => u.trim()))];
+}
+
+/** The text outside HTML comments. A comment that is never closed runs to the end, as in a browser. */
+function withoutComments(html: string): string {
+  let kept = '';
+  let i = 0;
+  for (let start = html.indexOf('<!--'); start >= 0; start = html.indexOf('<!--', i)) {
+    kept += html.slice(i, start);
+    const end = html.indexOf('-->', start + 4);
+    if (end < 0) return kept;
+    i = end + 3;
+  }
+  return kept + html.slice(i);
 }
 
 /** Whether a body starts like a JSON object: `{`, after any whitespace or byte order mark. */

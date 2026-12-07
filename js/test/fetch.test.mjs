@@ -14,7 +14,7 @@ test('isPublicAddress', () => {
   const refused = [
     '10.0.0.1', '172.16.5.4', '172.31.255.255', '192.168.1.1', '127.0.0.1', '127.255.0.1', '169.254.169.254',
     '100.64.1.1', '0.0.0.0', '255.255.255.255', '224.0.0.1', '198.18.0.1', '192.0.0.170',
-    '::1', '::', 'fe80::1', 'fc00::1', 'fd00:ec2::254', 'ff02::1', '2001:db8::1', '100::1',
+    '::1', '::', 'fe80::1', 'fc00::1', 'fd00:ec2::254', 'ff02::1', '2001:db8::1', '100::1', '3fff::1',
     '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', '64:ff9b::10.0.0.1',
     '2002:7f00:1::', '2002:a9fe:a9fe::1', '::127.0.0.1', 'fe80::1%eth0', 'not-an-address', '1.2.3',
   ];
@@ -130,6 +130,18 @@ test('feedLinks reads Link headers and <link> elements whose rel includes iqamah
   assert.deepEqual(feedLinks('', ['<https://a.example/f.json>; rel="next iqamah"', '<https://c.example/f.json>; rel=iqamah']),
     ['https://a.example/f.json', 'https://c.example/f.json']);
   assert.deepEqual(feedLinks('<link rel="iqamahs" href="x"><link rel="iqamah">'), []);
+  // A comment that is never closed hides the rest of the page, as in a browser.
+  assert.deepEqual(feedLinks('<head><!-- <link rel="iqamah" href="https://a.example/f.json">'), []);
+});
+
+test('feedLinks takes linear time', () => {
+  const link = '<link rel="iqamah" href="https://a.example/f.json">';
+  for (const [html, header] of [['<!--'.repeat(100_000) + link, ''], ['<link'.repeat(100_000), ''],
+    ['<link ' + 'a=b '.repeat(100_000), ''], ['', '<'.repeat(200_000)], ['', '<a>' + '; x'.repeat(100_000)]]) {
+    const started = performance.now();
+    feedLinks(html, header);
+    assert.ok(performance.now() - started < 1000, `${html.slice(0, 20)} ${header.slice(0, 20)}`);
+  }
 });
 
 test('findFeed: the well-known URL first, then the one link on the home page', async () => {

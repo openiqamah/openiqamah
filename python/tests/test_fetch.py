@@ -27,7 +27,7 @@ class Addresses(unittest.TestCase):
             "::1", "::", "fe80::1", "fc00::1", "fd00:ec2::254", "ff02::1", "2001:db8::1", "100::1",
             "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe", "64:ff9b::10.0.0.1",
             "2002:7f00:1::", "2002:a9fe:a9fe::1", "::127.0.0.1", "fe80::1%eth0", "not-an-address", "1.2.3",
-            "0177.0.0.1", "2130706433",
+            "0177.0.0.1", "2130706433", "3fff::1",
         ]
         for a in allowed:
             self.assertTrue(is_public_address(a), a)
@@ -44,6 +44,16 @@ class Addresses(unittest.TestCase):
                     "file:///etc/passwd", "ftp://example.org/"]:
             self.assert_refused("ssrf", lambda: fetch_feed(url))
         self.assert_refused(None, lambda: fetch_feed("https://example.org:99999/"))
+        # Zone IDs, control characters, broken brackets, and host names that IDNA 2003 and browsers read differently.
+        for url in ["https://[fe80::1%25eth0]/", "https://exa\x00mple.org/", "https://exa%00mple.org/", "https://[::1/",
+                    "https://stra\u00dfe.example/", "https://\u03c2.example/", "https://a\u200db.example/", "https://\ud800.example/"]:
+            self.assert_refused(None, lambda: fetch_feed(url))
+
+    def test_a_failing_resolver_is_a_fetch_error(self) -> None:
+        def broken(_: str) -> list[str]:
+            raise UnicodeError("label too long")
+        self.assert_refused(None, lambda: fetch_feed("https://feed.test/", resolve=broken))
+        self.assert_refused("ssrf", lambda: fetch_feed("https://feed.test/", resolve=lambda _: ["not an address"]))
 
     def test_any_private_address_is_refused_before_connecting(self) -> None:
         for addresses in [["10.0.0.1"], ["93.184.215.14", "127.0.0.1"], ["::ffff:169.254.169.254"]]:
@@ -176,6 +186,10 @@ class Https(unittest.TestCase):
         ROUTES["/to-other"] = hop(self.url("/feed", "other.test"))
         resolve = lambda host: ["10.1.2.3"] if host == "other.test" else ["127.0.0.1"]  # noqa: E731
         self.refused("ssrf", lambda: fetch_feed(self.url("/to-other"), **self.local(resolve=resolve)))
+        # A Location that isn't a usable URL is a FetchError, not an exception of another type.
+        for location in ["https://[::1/", "https://feed.test:99999/", "https://[fe80::1%25eth0]/", "https://exa%00mple/"]:
+            ROUTES["/odd"] = hop(location)
+            self.refused(None, lambda: fetch_feed(self.url("/odd"), **self.local()))
 
     def test_the_deadline_covers_slow_servers(self) -> None:
         def silent(h: BaseHTTPRequestHandler) -> None:
@@ -197,6 +211,15 @@ class Https(unittest.TestCase):
 
     def test_errors_are_fetch_errors(self) -> None:
         self.refused(None, lambda: fetch_feed(self.url("/missing"), **self.local()), "404")
+
+        def short(h: BaseHTTPRequestHandler) -> None:
+            h.send_response(200)
+            h.send_header("Content-Length", "100")
+            h.end_headers()
+            h.wfile.write(b'{"openiqamah"')
+            h.close_connection = True
+        ROUTES["/short"] = short
+        self.refused(None, lambda: fetch_feed(self.url("/short"), **self.local()), "Content-Length")
         # A header value from an earlier response can't add headers to the request.
         ROUTES["/feed"] = answer(200, b"{}")
         self.refused(None, lambda: fetch_feed(self.url("/feed"), etag='"v1"\r\nX-Injected: 1', **self.local()))
@@ -252,6 +275,16 @@ class Links(unittest.TestCase):
         self.assertEqual(feed_links("", '<https://a.example/f.json>; rel="next iqamah", <https://c.example/f.json>; rel=iqamah'),
                          ["https://a.example/f.json", "https://c.example/f.json"])
         self.assertEqual(feed_links('<link rel="iqamahs" href="x"><link rel="iqamah">'), [])
+        # A comment that is never closed hides the rest of the page, as in a browser.
+        self.assertEqual(feed_links('<head><!-- <link rel="iqamah" href="https://a.example/f.json">'), [])
+
+    def test_feed_links_take_linear_time(self) -> None:
+        link = '<link rel="iqamah" href="https://a.example/f.json">'
+        for html, header in [("<!--" * 100_000 + link, ""), ("<link" * 100_000, ""), ("<link " + "a=b " * 100_000, ""),
+                             ("", "<" * 200_000), ("", "<a>" + "; x" * 100_000)]:
+            started = time.monotonic()
+            feed_links(html, header)
+            self.assertLess(time.monotonic() - started, 1, (html[:20], header[:20]))
 
 
 if __name__ == "__main__":
