@@ -7,7 +7,7 @@ import { addDays, dateIn, isRealDate, minutes, weekday } from './time.js';
 import { PRAYERS } from './types.js';
 /** The largest document allowed, in bytes (rule size-limit). */
 export const MAX_BYTES = 1_048_576;
-/** The schema of each version this library reads. 0.2 is a draft until it is released. */
+/** The schema of each version this library reads. */
 export const SCHEMAS = { '0.1': validate01, '0.2': validate02 };
 const FRIDAY = 5;
 const NOON = 12 * 60;

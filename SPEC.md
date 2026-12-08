@@ -1,8 +1,8 @@
 # Open Iqamah 0.2
 
-**Status:** draft of 0.2, not released. It may change until it is released. The released version is 0.1: its text
-is at [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md) (§7). Comments are welcome in
-[Discussions](https://github.com/openiqamah/openiqamah/discussions), issues and pull requests.
+**Status:** 0.2, released 2026-12-08. A released version never changes (§7): this text is kept at
+[tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md), and later versions are drafted here. Comments
+are welcome in [Discussions](https://github.com/openiqamah/openiqamah/discussions), issues and pull requests.
 
 ## 1. Purpose
 
@@ -89,7 +89,7 @@ What a consumer may do with a notification is in §4.6.
 
 ## 3. The document
 
-The document is a JSON object. `https://openiqamah.org/draft/0.2.json` (JSON Schema 2020-12) is the normative
+The document is a JSON object. `https://openiqamah.org/schema/0.2.json` (JSON Schema 2020-12) is the normative
 definition of its shape; this section gives the meaning.
 
 ### 3.1 JSON
@@ -358,10 +358,10 @@ Each version has a release date, a schema and a text:
 | Version | Released   | Schema                                   | Text                                                                    |
 | ------- | ---------- | ---------------------------------------- | ----------------------------------------------------------------------- |
 | 0.1     | 2026-12-07 | `https://openiqamah.org/schema/0.1.json` | [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md) |
+| 0.2     | 2026-12-08 | `https://openiqamah.org/schema/0.2.json` | [tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md) |
 
-0.2 is a draft. Its schema is at `https://openiqamah.org/draft/0.2.json` until it is released, and may change until
-then. Every 0.1 feed that is I-JSON (§3.1) is a valid 0.2 feed, with the same meaning, once its `openiqamah` is
-changed to `"0.2"`.
+Every 0.1 feed that is I-JSON (§3.1) is a valid 0.2 feed, with the same meaning, once its `openiqamah` is changed to
+`"0.2"`.
 
 - A released version never changes. Its schema stays published at its URL, byte for byte, and its text stays at its
   tag. Producers and consumers can pin a version and keep working.

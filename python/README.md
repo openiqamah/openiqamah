@@ -7,7 +7,7 @@ Read and validate [Open Iqamah](https://openiqamah.org) feeds: the iqamah times 
 same results as the JavaScript reference implementation. It needs Python 3.11 or later. Its one dependency is
 [`tzdata`](https://pypi.org/project/tzdata/), the IANA time zone data.
 
-It reads versions 0.1 and 0.2. **0.2 is a draft**, and may change until it is released.
+It reads versions 0.1 and 0.2.
 
 > **Not on PyPI yet.** Until its first release is announced, install it from a clone of
 > [the repository](https://github.com/openiqamah/openiqamah): `pip install ./python`. Don't install a package named

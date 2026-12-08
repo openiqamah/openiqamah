@@ -10,7 +10,7 @@ from ._json import JsonError, decode_utf8, parse_ijson
 from ._schedule import JumuahStatus, Occurrence, congregations_on, jumuah_on, next_congregation, oldest_version
 from ._time import add_days, date_in, is_real_date, minutes, resolve_time, weekday
 
-__version__ = "0.2.0.dev0"
+__version__ = "0.2.0"
 TZDB_VERSION = "2026f"
 """The IANA time zone database release that TIMEZONES lists: the one the conformance suite names."""
 

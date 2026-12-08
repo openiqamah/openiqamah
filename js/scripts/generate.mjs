@@ -20,7 +20,7 @@ const ucs2length = `function ucs2length(str) {
   }
   return length;
 }`;
-const versions = { '0.1': 'site/schema/0.1.json', '0.2': 'site/draft/0.2.json' };
+const versions = { '0.1': 'site/schema/0.1.json', '0.2': 'site/schema/0.2.json' };
 for (const [version, path] of Object.entries(versions)) {
   const ajv = new Ajv2020({ strict: true, allErrors: true, code: { source: true, esm: true, lines: true } });
   const validate = ajv.compile(JSON.parse(readFileSync(join(root, path), 'utf8')));

@@ -59,9 +59,10 @@ jobs:
         run: ajv validate --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/*.json"
       - name: Invalid examples are rejected
         run: ajv test --spec=draft2020 --strict=true -s site/schema/0.1.json -d "site/examples/invalid/*.json" --invalid
-      - name: Draft schemas compile
+      - name: Schemas compile, released and draft
         run: |
-          for f in site/draft/*.json; do ajv compile --spec=draft2020 --strict=true -s "$f"; done
+          shopt -s nullglob # between versions there is no draft
+          for f in site/schema/*.json site/draft/*.json; do ajv compile --spec=draft2020 --strict=true -s "$f"; done
       - name: The conformance suite matches SPEC.md and the schemas
         run: node conformance/lint.mjs
       - name: The generated validators match the schemas

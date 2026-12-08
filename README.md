@@ -8,9 +8,10 @@ TV screen or vendor can read.
 Adhan times can be calculated anywhere. Iqamah times can't: each masjid decides them. Open Iqamah gives every masjid
 one place to publish them, and every app one way to read them, whichever vendor or process the masjid uses.
 
-**Status:** draft 0.1, released 2026-12-07. 0.1 will not change; expect new versions before 1.0, each at
-its own permanent URL ([versioning](SPEC.md#7-versioning)). [`SPEC.md`](SPEC.md) is now the draft of 0.2, open for
-comments; the 0.1 text is at [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
+**Status:** 0.2, released 2026-12-08. Released versions never change; expect new versions before 1.0, each at
+its own permanent URL ([versioning](SPEC.md#7-versioning)). The 0.2 text is at
+[tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md), and 0.1's at
+[tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
 
 ## For a masjid's website volunteer
 
@@ -42,12 +43,10 @@ your host, see [how to publish](https://openiqamah.org/publish/); to check it, u
 
 ## Contents
 
-- [`SPEC.md`](SPEC.md): the format, how to publish and read it, security and privacy. This is the draft of 0.2;
-  the 0.1 text is at [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
-- [`site/schema/0.1.json`](site/schema/0.1.json): JSON Schema to validate a feed, published at
-  `https://openiqamah.org/schema/0.1.json`.
+- [`SPEC.md`](SPEC.md): the format, how to publish and read it, security and privacy.
+- [`site/schema/0.2.json`](site/schema/0.2.json): JSON Schema to validate a feed, published at
+  `https://openiqamah.org/schema/0.2.json`. Earlier versions' schemas are beside it, at their own URLs.
 - [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
-- [`site/draft/0.2.json`](site/draft/0.2.json): the draft 0.2 schema, which may change until 0.2 is released.
 - [`conformance/`](conformance): test feeds for every rule, and the result an implementation must reach.
 - [`directory/`](directory): how a masjid's website is added to the directory at `https://openiqamah.org/directory.json`.
 - [`js/`](js): the reference implementation, a TypeScript library and command line with no runtime dependencies
