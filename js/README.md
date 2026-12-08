@@ -77,11 +77,23 @@ To find a masjid's feed from its website (SPEC §4.1), use `findFeed`. It tries 
 one feed the home page links to with `rel="iqamah"`. A feed found this way speaks for that website (§4.4).
 
 ```js
-import { findFeed } from 'openiqamah/fetch';
+import { findFeed, NoFeedError } from 'openiqamah/fetch';
 
-const { url, via, bytes } = await findFeed('https://masjid.example.org');
-// Keep fetching `url`. If `via` is 'home-link', check the home page again at least every 7 days (home-link-recheck).
+try {
+  const { url, via, bytes } = await findFeed('https://masjid.example.org');
+  // Keep fetching `url`. Call findFeed again at least every 7 days, and when `url` answers 404 or 410 (find-recheck).
+} catch (e) {
+  if (e instanceof NoFeedError) {
+    // The website has no feed: stop using the one found before.
+  } else {
+    // A fetch failed, which says nothing about the feed: keep what you have and try again later (find-failed).
+  }
+}
 ```
+
+`findFeed` goes on to the home page only when the well-known URL says that nothing is there: a 404, 410 or other
+4xx answer (except 408 and 429), or a page instead of a JSON object. A server error, a timeout or a refused redirect
+is a failed fetch.
 
 ## License
 

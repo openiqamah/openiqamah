@@ -1,10 +1,10 @@
 // Checks a document as SPEC §4.3 says, in order: parse, schema, the whole document, items, warnings.
-import { JsonError, decodeUtf8, parseIJson } from './json.js';
+import { JsonError, decodeUtf8, parseIJson, quoted } from './json.js';
 import { validate as validate01 } from './generated/schema-0.1.js';
 import { validate as validate02 } from './generated/schema-0.2.js';
 import { validate as validate03 } from './generated/schema-0.3.js';
 import { TIMEZONES } from './generated/timezones.js';
-import { addDays, dateIn, isRealDate, minutes, weekday } from './time.js';
+import { dateIn, dayNumber, isRealDate, minutes, parseInstant, resolveTime, weekday } from './time.js';
 import { PRAYERS } from './types.js';
 /** The largest document allowed, in bytes (rule size-limit). */
 export const MAX_BYTES = 1_048_576;
@@ -24,11 +24,6 @@ export function plainText(text) {
     return text.replace(BREAKS, ' ').replace(UNSAFE_OTHERS, '');
 }
 const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
-/**
- * A value from the document as JSON in printable ASCII, for a message: what Python's json.dumps writes. JSON.stringify
- * alone leaves bidirectional overrides and C1 controls as they are, and a message is shown to a person.
- */
-const quoted = (value) => JSON.stringify(value ?? null).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const FRIDAY = 5;
 const NOON = 12 * 60;
 class Rejected extends Error {
@@ -41,14 +36,25 @@ class Rejected extends Error {
 const reject = (rule, path, message) => {
     throw new Rejected({ rule, path, message });
 };
-function readDocument(input) {
+/** The document as bytes or a string. Any other value would pass the size check without being measured. */
+export function asInput(input) {
+    if (typeof input === 'string' || input instanceof Uint8Array)
+        return input;
+    if (input instanceof ArrayBuffer)
+        return new Uint8Array(input);
+    if (ArrayBuffer.isView(input))
+        return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    throw new TypeError('The document must be a string, a Uint8Array or an ArrayBuffer.');
+}
+function readDocument(given) {
+    const input = asInput(given);
     const size = typeof input === 'string' ? new TextEncoder().encode(input).length : input.length;
     if (size > MAX_BYTES)
         reject('size-limit', '', `The document is ${size} bytes; the limit is ${MAX_BYTES}.`);
     try {
         if (typeof input !== 'string')
             return parseIJson(decodeUtf8(input));
-        if (input.startsWith('﻿'))
+        if (input.startsWith('\ufeff'))
             reject('json-utf8', '', 'The document starts with a byte order mark.');
         return parseIJson(input);
     }
@@ -58,9 +64,21 @@ function readDocument(input) {
         throw e;
     }
 }
-/** Checks a document: bytes as fetched, or a string. Never throws for a bad document: see `rejected`. */
+/** The time `options.now` stands for. A string is RFC 3339, with an offset or Z. */
+function instant(now) {
+    const at = typeof now === 'string' ? parseInstant(now) : now;
+    if (!at || Number.isNaN(at.getTime()))
+        throw new RangeError('options.now is not a time: give a Date, or RFC 3339 text such as 2026-12-07T15:00:00Z');
+    return at;
+}
+const pointer = (path, name) => `${path}/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`;
+/**
+ * Checks a document: bytes as fetched, or a string. Never throws for a bad document: see `rejected`. Throws TypeError
+ * for an input of another kind, and RangeError for an `options.now` that is not a time.
+ */
 export function checkFeed(input, options = {}) {
     const result = { accepted: false, schemaErrors: [], dropped: [], warnings: [], unknownJumuahDates: [] };
+    const now = options.now === undefined ? undefined : instant(options.now);
     try {
         const document = readDocument(input);
         const version = document?.openiqamah;
@@ -75,11 +93,16 @@ export function checkFeed(input, options = {}) {
                 : `No schema for version ${quoted(version)}.`);
         }
         else if (!validate(document)) {
-            result.schemaErrors = (validate.errors ?? []).map((e) => ({
-                rule: 'schema-valid',
-                path: e.instancePath,
-                message: `${e.instancePath ? '' : 'The document '}${e.message ?? 'is invalid'}`,
-            }));
+            // Not the "if" errors: each only says that the "then" errors beside it exist.
+            result.schemaErrors = (validate.errors ?? []).filter((e) => e.keyword !== 'if').map((e) => {
+                // A field the schema does not have: point at the field, so that a misspelling such as "iqama" is named.
+                const extra = e.keyword === 'additionalProperties' ? e.params.additionalProperty : undefined;
+                if (typeof extra === 'string')
+                    return { rule: 'schema-valid', path: pointer(e.instancePath, extra), message: 'is not a field here' };
+                return { rule: 'schema-valid', path: e.instancePath, message: `${e.instancePath ? '' : 'The document '}${e.message ?? 'is invalid'}` };
+            });
+            // In the order of their paths, so that every implementation names the same first problem.
+            result.schemaErrors.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
             reject('schema-valid', result.schemaErrors[0]?.path ?? '', result.schemaErrors[0]?.message ?? 'Invalid.');
         }
         checkWhole(document);
@@ -87,11 +110,19 @@ export function checkFeed(input, options = {}) {
         // Before checkItems, which removes items from arrays: the paths are still the document's.
         const text = checkText(feed);
         checkItems(feed, result);
-        // A dropped item is not checked further (SPEC §4.3), so it gets no warning either.
-        const inDropped = (path) => result.dropped.some((d) => path === d.path || path.startsWith(`${d.path}/`));
-        result.warnings.push(...text.filter((w) => !inDropped(w.path)));
-        if (options.now !== undefined)
-            checkCoverage(feed, new Date(options.now), result);
+        // A dropped item is not checked further (SPEC §4.3), so it gets no warning either: none at its path or below it.
+        const dropped = new Set(result.dropped.map((d) => d.path));
+        const inDropped = (path) => {
+            for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1))
+                if (dropped.has(path.slice(0, end)))
+                    return true;
+            return false;
+        };
+        for (const w of text)
+            if (!inDropped(w.path))
+                result.warnings.push(w);
+        if (now !== undefined)
+            checkCoverage(feed, now, result);
         result.accepted = true;
         result.feed = feed;
     }
@@ -218,7 +249,7 @@ function checkText(feed) {
             const object = node;
             for (const name of Object.keys(object)) {
                 if (!name.startsWith('x-'))
-                    object[name] = visit(object[name], `${path}/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`);
+                    object[name] = visit(object[name], pointer(path, name));
             }
         }
         return node;
@@ -227,19 +258,27 @@ function checkText(feed) {
     return warnings;
 }
 function checkCoverage(feed, now, result) {
-    if (Number.isNaN(now.getTime()))
-        throw new RangeError('options.now is not a valid time');
-    const today = dateIn(feed.masjid.timezone, now);
-    const last = feed.days[feed.days.length - 1]?.date ?? '';
+    const zone = feed.masjid.timezone;
+    const today = dateIn(zone, now);
+    const lastDay = feed.days[feed.days.length - 1];
+    const last = lastDay?.date ?? '';
     const path = `/days/${feed.days.length - 1}/date`;
-    if (last < today) {
+    // Days are counted, not written out as dates: 13 days after today can be past the year 9999.
+    const daysLeft = dayNumber(last) - dayNumber(today);
+    // Yesterday's entry can still have a time to come: an Isha at 24:30 is tonight until half past midnight.
+    const lateTimes = (name) => {
+        const prayer = lastDay?.[name];
+        return prayer ? [prayer.iqamah, ...(prayer.additional ?? []).map((c) => c.iqamah)].filter((t) => t !== null) : [];
+    };
+    const toCome = daysLeft === -1 && [...lateTimes('maghrib'), ...lateTimes('isha')].some((t) => resolveTime(last, t, zone) > now);
+    if (daysLeft < 0 && !toCome) {
         result.warnings.push({ rule: 'feed-ended', path, message: `The last date is ${last}, before today (${today}).` });
     }
-    else if (last < addDays(today, 13)) {
+    else if (daysLeft < 13) {
         result.warnings.push({
             rule: 'days-coverage',
             path,
-            message: `The feed ends on ${last}: it should cover at least the next 14 days from today (${today}).`,
+            message: `The feed ends on ${last}: it should cover at least 14 days, from today (${today}).`,
         });
     }
 }

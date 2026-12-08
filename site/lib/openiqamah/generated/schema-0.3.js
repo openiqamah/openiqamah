@@ -7,15 +7,15 @@ function ucs2length(str) {
     }
     return length;
 }
-const schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://openiqamah.org/draft/0.3.json", "title": "Open Iqamah feed, version 0.3 (draft)", "description": "A masjid's iqamah times. See SPEC.md. A draft: it may change until 0.3 is released.", "type": "object", "required": ["openiqamah", "masjid", "updatedAt", "days"], "properties": { "openiqamah": { "const": "0.3" }, "masjid": { "$ref": "#/$defs/masjid" }, "updatedAt": { "$ref": "#/$defs/dateTime" }, "calculation": { "$ref": "#/$defs/calculation" }, "days": { "type": "array", "minItems": 1, "maxItems": 400, "items": { "$ref": "#/$defs/day" } }, "jumuah": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/jumuah" } }, "special": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/special" } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false, "$defs": { "text": { "description": "Plain text on one line: no control characters, line breaks or bidirectional formatting characters (SPEC 3.10).", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "lateTime": { "description": "A time that may be after midnight: HH 24 to 29 is (HH-24):MM on the next date (SPEC 3.4).", "type": "string", "pattern": "^([01][0-9]|2[0-9]):[0-5][0-9]$" }, "dateTime": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" }, "masjid": { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "type": "string", "pattern": "^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$", "maxLength": 2048 }, "address": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "calculation": { "type": "object", "properties": { "method": { "type": "string", "$ref": "#/$defs/text", "maxLength": 50 }, "asr": { "enum": ["standard", "hanafi"] } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "prayer": { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/time" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "additional": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/congregation" } } }, "dependentSchemas": { "additional": { "description": "Additional congregations only when there is a main one.", "properties": { "iqamah": { "type": "string" } } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "eveningPrayer": { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/lateTime" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-9]):[0-5][0-9]$" }, "additional": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/lateCongregation" } } }, "dependentSchemas": { "additional": { "description": "Additional congregations only when there is a main one.", "properties": { "iqamah": { "type": "string" } } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "congregation": { "type": "object", "required": ["iqamah"], "properties": { "iqamah": { "$ref": "#/$defs/time" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "lateCongregation": { "type": "object", "required": ["iqamah"], "properties": { "iqamah": { "$ref": "#/$defs/lateTime" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "day": { "type": "object", "required": ["date"], "properties": { "date": { "$ref": "#/$defs/date" }, "sunrise": { "$ref": "#/$defs/time" }, "fajr": { "$ref": "#/$defs/prayer" }, "dhuhr": { "$ref": "#/$defs/prayer" }, "asr": { "$ref": "#/$defs/prayer" }, "maghrib": { "$ref": "#/$defs/eveningPrayer" }, "isha": { "$ref": "#/$defs/eveningPrayer" }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "jumuah": { "type": "object", "required": ["khutbah"], "properties": { "date": { "$ref": "#/$defs/date" }, "khutbah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "iqamah": { "$ref": "#/$defs/time" }, "khateeb": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "if": { "properties": { "khutbah": { "type": "null" } } }, "then": { "description": "No Jumu'ah on this date (SPEC 3.6): only date, note and x- fields.", "required": ["date"], "properties": { "date": true, "iqamah": false, "khateeb": false, "language": false, "location": false } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "special": { "type": "object", "required": ["date", "name", "times"], "properties": { "date": { "$ref": "#/$defs/date" }, "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 100 }, "times": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/lateTime" } }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false } } };
-const schema35 = { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" };
+const schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://openiqamah.org/draft/0.3.json", "title": "Open Iqamah feed, version 0.3 (draft)", "description": "A masjid's iqamah times. See SPEC.md. A draft: it may change until 0.3 is released.", "type": "object", "required": ["openiqamah", "masjid", "updatedAt", "days"], "properties": { "openiqamah": { "const": "0.3" }, "masjid": { "$ref": "#/$defs/masjid" }, "updatedAt": { "$ref": "#/$defs/dateTime" }, "calculation": { "$ref": "#/$defs/calculation" }, "days": { "type": "array", "minItems": 1, "maxItems": 400, "items": { "$ref": "#/$defs/day" } }, "jumuah": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/jumuah" } }, "special": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/special" } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false, "$defs": { "text": { "description": "Plain text on one line: no control characters, line breaks or bidirectional formatting characters (SPEC 3.10).", "$comment": "U+2028, U+2029, U+202A to U+202E and U+2066 to U+2069 are in the pattern as the characters themselves, written here as JSON escapes: not every regular expression engine reads \\u escapes (RE2 and PCRE do not). Compile the pattern for Unicode code points, not bytes.", "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }, "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "lateTime": { "description": "A time that may be after midnight: HH 24 to 29 is (HH-24):MM on the next date (SPEC 3.4).", "type": "string", "pattern": "^([01][0-9]|2[0-9]):[0-5][0-9]$" }, "dateTime": { "description": "RFC 3339, with seconds and with Z or an offset.", "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$" }, "masjid": { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "description": "An https:// URL with a host and no user name or password. No spaces or the characters that text forbids.", "type": "string", "pattern": "^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*)?$", "maxLength": 2048 }, "address": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "calculation": { "type": "object", "properties": { "method": { "type": "string", "$ref": "#/$defs/text", "maxLength": 50 }, "asr": { "enum": ["standard", "hanafi"] } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "prayer": { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/time" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "additional": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/congregation" } } }, "dependentSchemas": { "additional": { "description": "Additional congregations only when there is a main one.", "properties": { "iqamah": { "type": "string" } } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "eveningPrayer": { "type": "object", "required": ["iqamah"], "properties": { "adhan": { "$ref": "#/$defs/lateTime" }, "iqamah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-9]):[0-5][0-9]$" }, "additional": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/lateCongregation" } } }, "dependentSchemas": { "additional": { "description": "Additional congregations only when there is a main one.", "properties": { "iqamah": { "type": "string" } } } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "congregation": { "type": "object", "required": ["iqamah"], "properties": { "iqamah": { "$ref": "#/$defs/time" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "lateCongregation": { "type": "object", "required": ["iqamah"], "properties": { "iqamah": { "$ref": "#/$defs/lateTime" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "day": { "type": "object", "required": ["date"], "properties": { "date": { "$ref": "#/$defs/date" }, "sunrise": { "$ref": "#/$defs/time" }, "fajr": { "$ref": "#/$defs/prayer" }, "dhuhr": { "$ref": "#/$defs/prayer" }, "asr": { "$ref": "#/$defs/prayer" }, "maghrib": { "$ref": "#/$defs/eveningPrayer" }, "isha": { "$ref": "#/$defs/eveningPrayer" }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "jumuah": { "type": "object", "required": ["khutbah"], "properties": { "date": { "$ref": "#/$defs/date" }, "khutbah": { "type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "iqamah": { "$ref": "#/$defs/time" }, "khateeb": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "if": { "properties": { "khutbah": { "type": "null" } } }, "then": { "description": "No Jumu'ah on this date (SPEC 3.6): only date, note and x- fields.", "required": ["date"], "properties": { "date": true, "iqamah": false, "khateeb": false, "language": false, "location": false } }, "patternProperties": { "^x-": {} }, "additionalProperties": false }, "special": { "type": "object", "required": ["date", "name", "times"], "properties": { "date": { "$ref": "#/$defs/date" }, "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 100 }, "times": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/lateTime" } }, "location": { "type": "string", "$ref": "#/$defs/text", "maxLength": 200 }, "note": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false } } };
+const schema35 = { "description": "RFC 3339, with seconds and with Z or an offset.", "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$" };
 const pattern4 = new RegExp("^x-", "u");
-const pattern10 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$", "u");
-const schema32 = { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "type": "string", "pattern": "^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$", "maxLength": 2048 }, "address": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
-const schema33 = { "description": "Plain text on one line: no control characters, line breaks or bidirectional formatting characters (SPEC 3.10).", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" };
-const pattern6 = new RegExp("^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$", "u");
-const pattern7 = new RegExp("^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "u");
-const pattern8 = new RegExp("^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$", "u");
+const pattern10 = new RegExp("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$", "u");
+const schema32 = { "type": "object", "required": ["name", "timezone"], "properties": { "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 200 }, "timezone": { "type": "string", "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 }, "website": { "description": "An https:// URL with a host and no user name or password. No spaces or the characters that text forbids.", "type": "string", "pattern": "^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*)?$", "maxLength": 2048 }, "address": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 }, "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false };
+const schema33 = { "description": "Plain text on one line: no control characters, line breaks or bidirectional formatting characters (SPEC 3.10).", "$comment": "U+2028, U+2029, U+202A to U+202E and U+2066 to U+2069 are in the pattern as the characters themselves, written here as JSON escapes: not every regular expression engine reads \\u escapes (RE2 and PCRE do not). Compile the pattern for Unicode code points, not bytes.", "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" };
+const pattern6 = new RegExp("^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$", "u");
+const pattern7 = new RegExp("^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$", "u");
+const pattern8 = new RegExp("^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*)?$", "u");
 const func1 = ucs2length;
 function validate21(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
     let vErrors = null;
@@ -64,7 +64,7 @@ function validate21(data, { instancePath = "", parentData, parentDataProperty, r
             let data0 = data.name;
             if (typeof data0 === "string") {
                 if (!pattern6.test(data0)) {
-                    const err3 = { instancePath: instancePath + "/name", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err3 = { instancePath: instancePath + "/name", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err3];
                     }
@@ -131,7 +131,7 @@ function validate21(data, { instancePath = "", parentData, parentDataProperty, r
                     errors++;
                 }
                 if (!pattern7.test(data1)) {
-                    const err9 = { instancePath: instancePath + "/timezone", schemaPath: "#/properties/timezone/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" }, message: "must match pattern \"" + "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" + "\"" };
+                    const err9 = { instancePath: instancePath + "/timezone", schemaPath: "#/properties/timezone/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$" }, message: "must match pattern \"" + "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err9];
                     }
@@ -166,7 +166,7 @@ function validate21(data, { instancePath = "", parentData, parentDataProperty, r
                     errors++;
                 }
                 if (!pattern8.test(data2)) {
-                    const err12 = { instancePath: instancePath + "/website", schemaPath: "#/properties/website/pattern", keyword: "pattern", params: { pattern: "^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err12 = { instancePath: instancePath + "/website", schemaPath: "#/properties/website/pattern", keyword: "pattern", params: { pattern: "^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*)?$" }, message: "must match pattern \"" + "^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*)?$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err12];
                     }
@@ -191,7 +191,7 @@ function validate21(data, { instancePath = "", parentData, parentDataProperty, r
             let data3 = data.address;
             if (typeof data3 === "string") {
                 if (!pattern6.test(data3)) {
-                    const err14 = { instancePath: instancePath + "/address", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err14 = { instancePath: instancePath + "/address", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err14];
                     }
@@ -347,7 +347,7 @@ function validate23(data, { instancePath = "", parentData, parentDataProperty, r
             let data0 = data.method;
             if (typeof data0 === "string") {
                 if (!pattern6.test(data0)) {
-                    const err1 = { instancePath: instancePath + "/method", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err1 = { instancePath: instancePath + "/method", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err1];
                     }
@@ -487,7 +487,7 @@ function validate27(data, { instancePath = "", parentData, parentDataProperty, r
             let data1 = data.location;
             if (typeof data1 === "string") {
                 if (!pattern6.test(data1)) {
-                    const err4 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err4 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err4];
                     }
@@ -534,7 +534,7 @@ function validate27(data, { instancePath = "", parentData, parentDataProperty, r
             let data2 = data.note;
             if (typeof data2 === "string") {
                 if (!pattern6.test(data2)) {
-                    const err8 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err8 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err8];
                     }
@@ -701,7 +701,11 @@ function validate26(data, { instancePath = "", parentData, parentDataProperty, r
                 const len0 = data2.length;
                 for (let i0 = 0; i0 < len0; i0++) {
                     if (!(validate27(data2[i0], { instancePath: instancePath + "/additional/" + i0, parentData: data2, parentDataProperty: i0, rootData, dynamicAnchors }))) {
-                        vErrors = vErrors === null ? validate27.errors : vErrors.concat(validate27.errors);
+                        if (vErrors === null)
+                            vErrors = validate27.errors;
+                        else
+                            for (const e of validate27.errors)
+                                vErrors.push(e);
                         errors = vErrors.length;
                     }
                 }
@@ -814,7 +818,7 @@ function validate33(data, { instancePath = "", parentData, parentDataProperty, r
             let data1 = data.location;
             if (typeof data1 === "string") {
                 if (!pattern6.test(data1)) {
-                    const err4 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err4 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err4];
                     }
@@ -861,7 +865,7 @@ function validate33(data, { instancePath = "", parentData, parentDataProperty, r
             let data2 = data.note;
             if (typeof data2 === "string") {
                 if (!pattern6.test(data2)) {
-                    const err8 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err8 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err8];
                     }
@@ -1028,7 +1032,11 @@ function validate32(data, { instancePath = "", parentData, parentDataProperty, r
                 const len0 = data2.length;
                 for (let i0 = 0; i0 < len0; i0++) {
                     if (!(validate33(data2[i0], { instancePath: instancePath + "/additional/" + i0, parentData: data2, parentDataProperty: i0, rootData, dynamicAnchors }))) {
-                        vErrors = vErrors === null ? validate33.errors : vErrors.concat(validate33.errors);
+                        if (vErrors === null)
+                            vErrors = validate33.errors;
+                        else
+                            for (const e of validate33.errors)
+                                vErrors.push(e);
                         errors = vErrors.length;
                     }
                 }
@@ -1160,31 +1168,51 @@ function validate25(data, { instancePath = "", parentData, parentDataProperty, r
         }
         if (data.fajr !== undefined) {
             if (!(validate26(data.fajr, { instancePath: instancePath + "/fajr", parentData: data, parentDataProperty: "fajr", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
+                if (vErrors === null)
+                    vErrors = validate26.errors;
+                else
+                    for (const e of validate26.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
         if (data.dhuhr !== undefined) {
             if (!(validate26(data.dhuhr, { instancePath: instancePath + "/dhuhr", parentData: data, parentDataProperty: "dhuhr", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
+                if (vErrors === null)
+                    vErrors = validate26.errors;
+                else
+                    for (const e of validate26.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
         if (data.asr !== undefined) {
             if (!(validate26(data.asr, { instancePath: instancePath + "/asr", parentData: data, parentDataProperty: "asr", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
+                if (vErrors === null)
+                    vErrors = validate26.errors;
+                else
+                    for (const e of validate26.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
         if (data.maghrib !== undefined) {
             if (!(validate32(data.maghrib, { instancePath: instancePath + "/maghrib", parentData: data, parentDataProperty: "maghrib", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+                if (vErrors === null)
+                    vErrors = validate32.errors;
+                else
+                    for (const e of validate32.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
         if (data.isha !== undefined) {
             if (!(validate32(data.isha, { instancePath: instancePath + "/isha", parentData: data, parentDataProperty: "isha", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+                if (vErrors === null)
+                    vErrors = validate32.errors;
+                else
+                    for (const e of validate32.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
@@ -1192,7 +1220,7 @@ function validate25(data, { instancePath = "", parentData, parentDataProperty, r
             let data7 = data.note;
             if (typeof data7 === "string") {
                 if (!pattern6.test(data7)) {
-                    const err6 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err6 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err6];
                     }
@@ -1467,7 +1495,7 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
             let data8 = data.khateeb;
             if (typeof data8 === "string") {
                 if (!pattern6.test(data8)) {
-                    const err15 = { instancePath: instancePath + "/khateeb", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err15 = { instancePath: instancePath + "/khateeb", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err15];
                     }
@@ -1539,7 +1567,7 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
             let data10 = data.location;
             if (typeof data10 === "string") {
                 if (!pattern6.test(data10)) {
-                    const err21 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err21 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err21];
                     }
@@ -1586,7 +1614,7 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
             let data11 = data.note;
             if (typeof data11 === "string") {
                 if (!pattern6.test(data11)) {
-                    const err25 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err25 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err25];
                     }
@@ -1727,7 +1755,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
             let data1 = data.name;
             if (typeof data1 === "string") {
                 if (!pattern6.test(data1)) {
-                    const err6 = { instancePath: instancePath + "/name", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err6 = { instancePath: instancePath + "/name", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err6];
                     }
@@ -1845,7 +1873,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
             let data4 = data.location;
             if (typeof data4 === "string") {
                 if (!pattern6.test(data4)) {
-                    const err16 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err16 = { instancePath: instancePath + "/location", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err16];
                     }
@@ -1892,7 +1920,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
             let data5 = data.note;
             if (typeof data5 === "string") {
                 if (!pattern6.test(data5)) {
-                    const err20 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" }, message: "must match pattern \"" + "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$" + "\"" };
+                    const err20 = { instancePath: instancePath + "/note", schemaPath: "#/$defs/text/pattern", keyword: "pattern", params: { pattern: "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" }, message: "must match pattern \"" + "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029‪-‮⁦-⁩]*$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err20];
                     }
@@ -2028,7 +2056,11 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         }
         if (data.masjid !== undefined) {
             if (!(validate21(data.masjid, { instancePath: instancePath + "/masjid", parentData: data, parentDataProperty: "masjid", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
+                if (vErrors === null)
+                    vErrors = validate21.errors;
+                else
+                    for (const e of validate21.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
@@ -2036,7 +2068,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
             let data2 = data.updatedAt;
             if (typeof data2 === "string") {
                 if (!pattern10.test(data2)) {
-                    const err6 = { instancePath: instancePath + "/updatedAt", schemaPath: "#/$defs/dateTime/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" }, message: "must match pattern \"" + "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$" + "\"" };
+                    const err6 = { instancePath: instancePath + "/updatedAt", schemaPath: "#/$defs/dateTime/pattern", keyword: "pattern", params: { pattern: "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$" }, message: "must match pattern \"" + "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$" + "\"" };
                     if (vErrors === null) {
                         vErrors = [err6];
                     }
@@ -2059,7 +2091,11 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         }
         if (data.calculation !== undefined) {
             if (!(validate23(data.calculation, { instancePath: instancePath + "/calculation", parentData: data, parentDataProperty: "calculation", rootData, dynamicAnchors }))) {
-                vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors);
+                if (vErrors === null)
+                    vErrors = validate23.errors;
+                else
+                    for (const e of validate23.errors)
+                        vErrors.push(e);
                 errors = vErrors.length;
             }
         }
@@ -2089,7 +2125,11 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
                 const len0 = data4.length;
                 for (let i0 = 0; i0 < len0; i0++) {
                     if (!(validate25(data4[i0], { instancePath: instancePath + "/days/" + i0, parentData: data4, parentDataProperty: i0, rootData, dynamicAnchors }))) {
-                        vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors);
+                        if (vErrors === null)
+                            vErrors = validate25.errors;
+                        else
+                            for (const e of validate25.errors)
+                                vErrors.push(e);
                         errors = vErrors.length;
                     }
                 }
@@ -2121,7 +2161,11 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
                 const len1 = data6.length;
                 for (let i1 = 0; i1 < len1; i1++) {
                     if (!(validate38(data6[i1], { instancePath: instancePath + "/jumuah/" + i1, parentData: data6, parentDataProperty: i1, rootData, dynamicAnchors }))) {
-                        vErrors = vErrors === null ? validate38.errors : vErrors.concat(validate38.errors);
+                        if (vErrors === null)
+                            vErrors = validate38.errors;
+                        else
+                            for (const e of validate38.errors)
+                                vErrors.push(e);
                         errors = vErrors.length;
                     }
                 }
@@ -2153,7 +2197,11 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
                 const len2 = data8.length;
                 for (let i2 = 0; i2 < len2; i2++) {
                     if (!(validate40(data8[i2], { instancePath: instancePath + "/special/" + i2, parentData: data8, parentDataProperty: i2, rootData, dynamicAnchors }))) {
-                        vErrors = vErrors === null ? validate40.errors : vErrors.concat(validate40.errors);
+                        if (vErrors === null)
+                            vErrors = validate40.errors;
+                        else
+                            for (const e of validate40.errors)
+                                vErrors.push(e);
                         errors = vErrors.length;
                     }
                 }

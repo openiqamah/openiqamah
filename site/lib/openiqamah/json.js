@@ -21,6 +21,16 @@ export function decodeUtf8(bytes) {
         throw new JsonError('json-utf8', 'The document is not valid UTF-8.');
     }
 }
+/**
+ * A value from a document as JSON in printable ASCII, for a message: what Python's json.dumps writes. JSON.stringify
+ * alone leaves bidirectional overrides and C1 controls as they are, and a message is shown to a person. Long values
+ * are cut: a message must not carry a megabyte of the document.
+ */
+export function quoted(value) {
+    const short = typeof value === 'string' ? value.slice(0, 60) : value;
+    const text = JSON.stringify(short ?? null).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    return text.length > 60 ? `${text.slice(0, 60)}...` : text;
+}
 /** How deep arrays and objects may nest: the top-level object is at depth 1 (SPEC §3.1). */
 export const MAX_DEPTH = 64;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
@@ -151,7 +161,7 @@ export function parseIJson(text) {
                     fail('Expected a member name');
                 const name = string();
                 if (names.has(name))
-                    fail(`Duplicate member name ${JSON.stringify(name)}`);
+                    fail(`Duplicate member name ${quoted(name)}`);
                 names.add(name);
                 space();
                 if (text[i] !== ':')

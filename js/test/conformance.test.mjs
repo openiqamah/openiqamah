@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkFeed, resolveTime, TZDB_VERSION } from '../dist/index.js';
+import { checkFeed, jumuahOn, resolveTime, TZDB_VERSION } from '../dist/index.js';
 
 const suite = join(dirname(fileURLToPath(import.meta.url)), '../../conformance');
 const manifest = JSON.parse(readFileSync(join(suite, 'manifest.json'), 'utf8'));
@@ -51,6 +51,10 @@ function run(c, bytes) {
   for (const [path, want] of Object.entries(c.instants ?? {})) {
     const at = resolveTime(pointerDate(doc, path), pointer(doc, path), doc.masjid.timezone);
     assert.equal(at.toISOString().replace('.000Z', 'Z'), want, path);
+  }
+  for (const [date, want] of Object.entries(c.jumuah ?? {})) {
+    const jumuah = jumuahOn(result, date);
+    assert.deepEqual(jumuah.status === 'held' ? jumuah.entries.map((j) => j.khutbah) : [], want, `Jumu'ah on ${date}`);
   }
 }
 

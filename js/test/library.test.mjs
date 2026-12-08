@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  checkFeed, congregationsOn, decodeUtf8, isRealDate, jumuahOn, JsonError, minutes, nextCongregation, oldestVersion,
-  parseIJson, plainText, resolveTime,
+  addDays, checkFeed, congregationsOn, dateIn, decodeUtf8, isRealDate, jumuahOn, JsonError, minutes, nextCongregation,
+  oldestVersion, parseIJson, plainText, resolveTime,
 } from '../dist/index.js';
 
 const iso = (d) => d.toISOString().replace('.000Z', 'Z');
@@ -91,10 +91,24 @@ test('jumuahOn: regular, cancelled, contradicted, not a Friday', () => {
   assert.equal(jumuahOn(result, '2026-12-11').status, 'held');
   assert.deepEqual(jumuahOn(result, '2026-12-25'), { status: 'cancelled', note: 'Convention' });
   assert.equal(jumuahOn(result, '2026-12-10').status, 'not-friday');
-  const both = checkFeed(feed({ jumuah: [{ khutbah: '12:30' }, { date: '2026-12-25', khutbah: null }, { date: '2026-12-25', khutbah: '13:00' }] }));
+  const days = [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }, { date: '2026-12-31', fajr: { iqamah: '06:15' } }];
+  const both = checkFeed(feed({ days, jumuah: [{ khutbah: '12:30' }, { date: '2026-12-25', khutbah: null }, { date: '2026-12-25', khutbah: '13:00' }] }));
   assert.deepEqual(jumuahOn(both, '2026-12-25'), { status: 'unknown' });
   assert.equal(jumuahOn(both, '2026-12-18').status, 'held');
   assert.equal(congregationsOn(both, '2026-12-25').length, 0);
+});
+
+test("the regular Jumu'ah applies from the first date in days to the last; a dated entry wherever it falls", () => {
+  const result = checkFeed(feed({ jumuah: [{ khutbah: '12:30' }, { date: '2027-06-04', khutbah: '13:00' }] }));
+  assert.equal(jumuahOn(result, '2026-12-11').status, 'held');
+  // The feed's days end on 2026-12-11: it says nothing about later Fridays (SPEC §3.6), nor about earlier ones.
+  assert.deepEqual(jumuahOn(result, '2026-12-18'), { status: 'unknown' });
+  assert.deepEqual(jumuahOn(result, '2026-12-04'), { status: 'unknown' });
+  assert.deepEqual(congregationsOn(result, '2027-05-28'), []);
+  assert.deepEqual(congregationsOn(result, '2027-06-04').map((o) => `${o.name} ${o.time}`), ['jumuah 13:00']);
+  // nextCongregation and congregationsOn agree: after the last day, only the dated entry is left.
+  const next = nextCongregation(result, new Date('2026-12-12T12:00:00Z'));
+  assert.equal(`${next.kind} ${next.date}`, 'jumuah 2027-06-04');
 });
 
 test('nextCongregation finds tonight\'s late Isha from yesterday\'s entry', () => {
@@ -105,18 +119,121 @@ test('nextCongregation finds tonight\'s late Isha from yesterday\'s entry', () =
 });
 
 test("nextCongregation: the regular Jumu'ah, a cancelled Friday, and a date far in the future", () => {
-  const result = checkFeed(feed({ days: [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }] }));
-  // After the last day, Fridays up to the feed's last date have the regular Jumu'ah, except the cancelled one.
+  const days = [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }, { date: '2026-12-31', fajr: { iqamah: '06:15' } }];
+  const result = checkFeed(feed({ days }));
+  // Between two days of the feed, each Friday has the regular Jumu'ah, except the cancelled one.
   let next = nextCongregation(result, new Date('2026-12-17T00:00:00Z'));
   assert.equal(`${next.kind} ${next.date} ${next.time}`, 'jumuah 2026-12-18 12:30');
-  assert.equal(nextCongregation(result, new Date('2026-12-19T00:00:00Z')), undefined);
+  next = nextCongregation(result, new Date('2026-12-19T00:00:00Z'));
+  assert.equal(`${next.kind} ${next.date}`, 'prayer 2026-12-31');
+  assert.equal(nextCongregation(result, new Date('2027-01-01T00:00:00Z')), undefined);
   // A special prayer thousands of years ahead is found without walking every date to it.
   const far = checkFeed(feed({ jumuah: undefined, days: [{ date: '2026-12-10', fajr: { iqamah: '06:15' } }],
     special: [{ date: '9999-12-31', name: 'Far', times: ['10:00'] }] }));
-  const started = performance.now();
+  let started = performance.now();
   next = nextCongregation(far, new Date('2026-12-19T00:00:00Z'));
   assert.equal(`${next.kind} ${next.date}`, 'special 9999-12-31');
   assert.ok(performance.now() - started < 500);
+  // Nor does a regular Jumu'ah make it walk every Friday of eight thousand years.
+  const wide = checkFeed(feed({ days: [{ date: '2026-12-10' }, { date: '9999-12-31', fajr: { iqamah: '06:15' } }],
+    jumuah: [{ khutbah: '12:30' }], special: undefined }));
+  started = performance.now();
+  next = nextCongregation(wide, new Date('2026-12-19T00:00:00Z'));
+  assert.equal(`${next.kind} ${next.date}`, 'jumuah 2026-12-25');
+  assert.ok(performance.now() - started < 500);
+});
+
+test('nextCongregation: an early congregation of the next date comes before a time from 24:00', () => {
+  // Qiyam at 27:45 on the 20th is 03:45 on the 21st; Fajr on the 21st is at 03:15.
+  const result = checkFeed(feed({
+    masjid: { name: 'M', timezone: 'Europe/London' },
+    days: [{ date: '2026-06-20', isha: { iqamah: '22:45' } }, { date: '2026-06-21', fajr: { iqamah: '03:15' } }],
+    jumuah: undefined,
+    special: [{ date: '2026-06-20', name: 'Qiyam', times: ['27:45'] }],
+  }));
+  let next = nextCongregation(result, new Date('2026-06-20T22:00:00Z'));
+  assert.equal(`${next.name} ${next.date} ${next.time}`, 'fajr 2026-06-21 03:15');
+  next = nextCongregation(result, new Date('2026-06-21T02:20:00Z'));
+  assert.equal(`${next.name} ${next.date} ${next.time}`, 'Qiyam 2026-06-20 27:45');
+});
+
+test('dates at the ends of the calendar', () => {
+  // Year 0000 is 1 BC to Intl: a time in it must not come out a year off.
+  assert.equal(iso(resolveTime('0000-03-01', '12:00', 'UTC')), '0000-03-01T12:00:00Z');
+  assert.equal(dateIn('UTC', new Date('0000-03-01T12:00:00Z')), '0000-03-01');
+  assert.equal(addDays('9999-12-30', 1), '9999-12-31');
+  // A date has four digits of year: "10000-01-01" could not be read back, and compares before "9999-12-31".
+  assert.throws(() => addDays('9999-12-31', 1), RangeError);
+  assert.throws(() => addDays('0000-01-01', -1), RangeError);
+  assert.throws(() => dateIn('Pacific/Kiritimati', new Date('9999-12-31T12:00:00Z')), RangeError);
+  const last = checkFeed(feed({ days: [{ date: '9999-12-31', isha: { iqamah: '24:10' } }], jumuah: undefined, special: undefined }));
+  assert.equal(congregationsOn(last, '9999-12-31').length, 1);
+  assert.equal(nextCongregation(last, new Date('9999-12-20T00:00:00Z')).date, '9999-12-31');
+  // A check near the end of the calendar counts days, and gives the warning it would give in any other year.
+  const ending = checkFeed(feed({ days: [{ date: '9999-12-28' }], jumuah: undefined, special: undefined }), { now: '9999-12-25T12:00:00Z' });
+  assert.deepEqual(ending.warnings.map((w) => w.rule), ['days-coverage']);
+});
+
+test('options.now is a Date or RFC 3339 text, and nothing looser', () => {
+  for (const now of ['2026-12-10T12:00:00Z', '2026-12-10T12:00:00.123+05:30', '2026-12-10t12:00:00z', new Date('2026-12-10T12:00:00Z')]) {
+    assert.equal(checkFeed(feed(), { now }).accepted, true, String(now));
+  }
+  // new Date() would read the first three, the second and third in the computer's own time zone.
+  for (const now of ['December 10, 2026', '2026-12-10T12:00:00', '2026-12-10', '2026-02-30T12:00:00Z', '2026-12-10T24:00:00Z',
+    '2026-12-10T12:00:00+24:00', '0000-01-01T00:00:00Z', '', new Date(NaN)]) {
+    assert.throws(() => checkFeed(feed(), { now }), RangeError, String(now));
+  }
+});
+
+test('the feed has not ended while a time of its last day is still to come', () => {
+  // The last day is the 11th in New York, with Isha at 24:10: at 00:05 on the 12th that is five minutes away.
+  const late = feed({ days: [{ date: '2026-12-11', isha: { iqamah: '23:30', additional: [{ iqamah: '24:10' }] } }], jumuah: undefined, special: undefined });
+  assert.deepEqual(checkFeed(late, { now: '2026-12-12T05:05:00Z' }).warnings.map((w) => w.rule), ['days-coverage']);
+  assert.deepEqual(checkFeed(late, { now: '2026-12-12T05:15:00Z' }).warnings.map((w) => w.rule), ['feed-ended']);
+  assert.deepEqual(checkFeed(late, { now: '2026-12-13T05:05:00Z' }).warnings.map((w) => w.rule), ['feed-ended']);
+});
+
+test('the document is bytes or a string: nothing else skips the size limit', () => {
+  const big = new TextEncoder().encode(`{"x-pad":"${'a'.repeat(1_048_576)}"}`);
+  for (const input of [big, big.buffer, new DataView(big.buffer), Buffer.from(big)]) {
+    assert.equal(checkFeed(input).rejected?.rule, 'size-limit', input.constructor.name);
+  }
+  const small = new TextEncoder().encode(feed());
+  assert.equal(checkFeed(small.buffer).accepted, true);
+  assert.equal(oldestVersion(small.buffer), '0.2');
+  for (const input of [undefined, null, 7, {}, [1]]) assert.throws(() => checkFeed(input), TypeError);
+});
+
+test('a message quotes the document in ASCII, and only a little of it', () => {
+  const name = `${'\u202e'.repeat(3)}${'n'.repeat(500_000)}`;
+  const twice = checkFeed(`{"${name}":1,"${name}":2}`);
+  assert.equal(twice.rejected?.rule, 'json-ijson');
+  assert.ok(twice.rejected.message.length < 200, String(twice.rejected.message.length));
+  assert.match(twice.rejected.message, /^[\x20-\x7e]+$/);
+  const version = checkFeed(feed({ openiqamah: 'v'.repeat(500_000) }));
+  assert.ok(version.rejected.message.length < 200);
+});
+
+test('a field the schema does not have is named by its path', () => {
+  const day = { date: '2026-12-10', fajr: { iqama: '06:15', iqamah: '06:15' }, 'a/b': 1 };
+  const result = checkFeed(feed({ days: [day] }));
+  assert.deepEqual(result.schemaErrors.map((e) => e.path).sort(), ['/days/0/a~1b', '/days/0/fajr/iqama']);
+});
+
+test('a document with very many problems is checked in linear time', () => {
+  // Schema errors: one for each of 60,000 items.
+  const invalid = feed({ special: Array.from({ length: 60_000 }, () => ({ d: 1 })) });
+  let started = performance.now();
+  assert.ok(checkFeed(invalid).schemaErrors.length > 60_000);
+  assert.ok(performance.now() - started < 2000, 'schema errors');
+  // Dropped items with text warnings inside them: 2000 of one, 10,000 of the other.
+  const prayer = { adhan: '10:00', iqamah: '09:00', additional: Array.from({ length: 5 }, () => ({ iqamah: '09:30', note: 'a\u202eb' })) };
+  const days = Array.from({ length: 400 }, (_, i) => ({ date: addDays('2026-01-01', i), fajr: prayer, dhuhr: prayer, asr: prayer, maghrib: prayer, isha: prayer }));
+  started = performance.now();
+  const result = checkFeed(feed({ days, jumuah: undefined, special: undefined }));
+  assert.equal(result.dropped.length, 2000);
+  assert.deepEqual(result.warnings, []);
+  assert.ok(performance.now() - started < 1000, 'dropped items');
 });
 
 test('a time zone the platform lacks is rejected, not thrown', () => {

@@ -18,11 +18,30 @@ export class FetchError extends Error {
     message: string,
     /** `ssrf` or `size-limit` when a rule refused the fetch. */
     readonly rule?: 'ssrf' | 'size-limit',
+    /** The HTTP status of the final response, when it was not 200 (or 304). */
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'FetchError';
   }
 }
+
+/**
+ * From `findFeed`: the website answered, and it has no feed (SPEC §4.1). Any other FetchError is a fetch that failed,
+ * which says nothing about whether there is a feed.
+ */
+export class NoFeedError extends FetchError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NoFeedError';
+  }
+}
+
+// How a body that was too large started, to tell a feed from a page (findFeed).
+const bodyStart = new WeakMap<FetchError, Uint8Array>();
+// Errors from an address that could not be connected to at all: the host's next address is tried.
+const unreachable = new WeakSet<FetchError>();
+const UNREACHABLE = ['ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL'];
 
 export interface FetchOptions {
   /** Default 10,000. */
@@ -149,8 +168,17 @@ export async function fetchFeed(urlText: string, options: FetchOptions = {}): Pr
       if (!addresses.length) throw new FetchError(`${host} has no address.`);
       const refused = addresses.find((a) => !isAllowed(a));
       if (refused !== undefined) throw new FetchError(`${host} resolves to ${refused}, which is not a public address.`, 'ssrf');
-      const address = addresses[0] as string;
-      const response = await get(url, address, options, deadline.signal, maxBytes);
+      // Every address was checked. One that can't be connected to at all, as IPv6 on a network without it, is skipped.
+      let response: Response | undefined;
+      for (const [k, address] of addresses.entries()) {
+        try {
+          response = await get(url, address, options, deadline.signal, maxBytes);
+          break;
+        } catch (e) {
+          if (!(e instanceof FetchError) || !unreachable.has(e) || k === addresses.length - 1) throw e;
+        }
+      }
+      if (!response) throw new FetchError(`${host} has no address.`);
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         if (redirects >= (options.maxRedirects ?? 3)) throw new FetchError('Too many redirects.', 'ssrf');
         const location = response.headers.location;
@@ -158,7 +186,12 @@ export async function fetchFeed(urlText: string, options: FetchOptions = {}): Pr
         url = checkUrl(location, url);
         continue;
       }
-      if (response.status !== 200 && response.status !== 304) throw new FetchError(`${url.href} answered ${response.status}.`);
+      if (response.status === 304 && !options.etag && !options.lastModified) {
+        throw new FetchError(`${url.href} answered 304 to a request that did not ask whether the feed had changed.`);
+      }
+      if (response.status !== 200 && response.status !== 304) {
+        throw new FetchError(`${url.href} answered ${response.status}.`, undefined, response.status);
+      }
       return { url: urlText, finalUrl: url.href, status: response.status, headers: response.headers, bytes: response.bytes };
     }
   } catch (e) {
@@ -174,38 +207,188 @@ export interface FoundFeed extends FetchResult {
   via: 'well-known' | 'home-link';
 }
 
-/** A home page's feed links (SPEC §2.2): `Link` headers and `<link>` elements whose rel includes `iqamah`. */
+const SPACE = '\t\n\f\r ';
+const lower = (text: string) => text.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+const trim = (text: string) => text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+const hasIqamah = (rel: string) => lower(rel).split(/[\t\n\f\r ]+/).includes('iqamah');
+
+/**
+ * A home page's feed links (SPEC §4.1, rule home-link-parse): the targets of `Link` headers and of `<link>` elements
+ * in the page's head whose rel includes `iqamah`, each once. HTML is read as a browser's parser builds it: a `<link>`
+ * in the body, or in the text of a script, a style or a comment, is not a link.
+ */
 export function feedLinks(html: string, linkHeader?: string | string[]): string[] {
   const found: string[] = [];
   const header = Array.isArray(linkHeader) ? linkHeader.join(', ') : linkHeader ?? '';
-  // Each pattern stops at the next "<", so that no input makes it scan the rest of the page from every start.
-  for (const m of header.matchAll(/<([^<>]*)>((?:\s*;\s*[^;,]*)*)/g)) {
-    const rel = /;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/i.exec(m[2] ?? '');
-    if (rel && hasIqamah(rel[1] ?? rel[2] ?? '')) found.push(m[1] ?? '');
+  for (const [target, rel] of headerLinks(header)) if (rel !== undefined && hasIqamah(rel)) found.push(target);
+  for (const attributes of headLinks(html)) {
+    const href = attributes.get('href');
+    if (href !== undefined && hasIqamah(attributes.get('rel') ?? '')) found.push(href);
   }
-  const head = withoutComments(html).split(/<\/head\s*>/i)[0] ?? '';
-  for (const tag of head.matchAll(/<link\b([^<>]*)>/gi)) {
-    const attributes = new Map<string, string>();
-    for (const a of (tag[1] ?? '').matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+)))?/g)) {
-      const name = (a[1] ?? '').toLowerCase();
-      if (!attributes.has(name)) attributes.set(name, decodeEntities(a[2] ?? a[3] ?? a[4] ?? ''));
-    }
-    if (hasIqamah(attributes.get('rel') ?? '') && attributes.has('href')) found.push(attributes.get('href') ?? '');
-  }
-  return [...new Set(found.map((u) => u.trim()))];
+  return [...new Set(found.map(trim))];
 }
 
-/** The text outside HTML comments. A comment that is never closed runs to the end, as in a browser. */
-function withoutComments(html: string): string {
-  let kept = '';
+/** The links of a `Link` header (RFC 8288), each with its first `rel`. Stops at the first thing that is not a link. */
+function headerLinks(header: string): [target: string, rel: string | undefined][] {
+  const links: [string, string | undefined][] = [];
+  const n = header.length;
   let i = 0;
-  for (let start = html.indexOf('<!--'); start >= 0; start = html.indexOf('<!--', i)) {
-    kept += html.slice(i, start);
-    const end = html.indexOf('-->', start + 4);
-    if (end < 0) return kept;
-    i = end + 3;
+  const space = () => {
+    while (header[i] === ' ' || header[i] === '\t') i++;
+  };
+  for (;;) {
+    space();
+    while (header[i] === ',') {
+      i++;
+      space();
+    }
+    if (header[i] !== '<') return links;
+    const close = header.indexOf('>', i + 1);
+    if (close < 0) return links;
+    const target = header.slice(i + 1, close);
+    i = close + 1;
+    let rel: string | undefined;
+    for (space(); header[i] === ';'; space()) {
+      i++;
+      space();
+      let start = i;
+      while (i < n && !';,= \t'.includes(header[i] as string)) i++;
+      const name = lower(header.slice(start, i));
+      space();
+      let value = '';
+      if (header[i] === '=') {
+        i++;
+        space();
+        if (header[i] === '"') {
+          // A quoted value can hold commas and semicolons, and "<...>" that is not a link.
+          for (i++; i < n && header[i] !== '"'; i++) {
+            if (header[i] === '\\' && i + 1 < n) i++;
+            value += header[i];
+          }
+          if (i >= n) return links;
+          i++;
+        } else {
+          start = i;
+          while (i < n && !';, \t'.includes(header[i] as string)) i++;
+          value = header.slice(start, i);
+        }
+      }
+      if (name === 'rel' && rel === undefined) rel = value;
+    }
+    links.push([target, rel]);
+    if (i < n && header[i] !== ',') return links;
   }
-  return kept + html.slice(i);
+}
+
+// Elements that can be in <head>. The first tag of any other element, or text, starts the body.
+const HEAD_VOID = ['html', 'head', 'base', 'basefont', 'bgsound', 'link', 'meta'];
+// Their contents are text, not elements: read up to their end tag.
+const HEAD_TEXT = ['title', 'style', 'noscript', 'noframes'];
+
+/** The attributes of each `<link>` element in the head of a page, as the HTML parser of a browser finds them. */
+function headLinks(html: string): Map<string, string>[] {
+  const links: Map<string, string>[] = [];
+  const n = html.length;
+  let i = html.charCodeAt(0) === 0xfeff ? 1 : 0;
+  while (i < n) {
+    const c = html[i] as string;
+    if (c !== '<') {
+      if (!SPACE.includes(c)) break; // text: the body has started
+      i++;
+    } else if (html.startsWith('<!--', i)) {
+      if (html[i + 4] === '>') i += 5;
+      else if (html.startsWith('->', i + 4)) i += 6;
+      else {
+        const end = /--!?>/g;
+        end.lastIndex = i + 4;
+        if (!end.test(html)) break; // a comment that is never closed runs to the end
+        i = end.lastIndex;
+      }
+    } else if (html[i + 1] === '!' || html[i + 1] === '?' || (html[i + 1] === '/' && !/[A-Za-z]/.test(html[i + 2] ?? ''))) {
+      // A doctype, or what the parser treats as a comment: up to the next ">".
+      const end = html.indexOf('>', i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    } else if (!/[A-Za-z]/.test(html[i + 1] === '/' ? html[i + 2] ?? '' : html[i + 1] ?? '')) {
+      break; // "<" that starts no tag is text
+    } else {
+      const closing = html[i + 1] === '/';
+      const tag = readTag(html, i + (closing ? 2 : 1));
+      if (!tag) break; // the page ends inside a tag
+      i = tag.end;
+      if (closing) {
+        if (['body', 'html', 'br'].includes(tag.name)) break;
+      } else if (tag.name === 'link') {
+        links.push(tag.attributes);
+      } else if (tag.name === 'script') {
+        i = scriptEnd(html, i);
+      } else if (HEAD_TEXT.includes(tag.name)) {
+        const end = new RegExp(`</${tag.name}[\\t\\n\\f\\r />]`, 'gi');
+        end.lastIndex = i;
+        const m = end.exec(html);
+        if (!m) break;
+        i = m.index; // its end tag is read next, and ignored
+      } else if (!HEAD_VOID.includes(tag.name)) {
+        break; // <body>, <div>, <template> and so on: not in the head, or not read here
+      }
+    }
+  }
+  return links;
+}
+
+/** Reads a tag from its name, at `i`, to after its ">". Undefined when the text ends first. */
+function readTag(html: string, i: number): { name: string; attributes: Map<string, string>; end: number } | undefined {
+  const n = html.length;
+  let start = i;
+  while (i < n && !'\t\n\f\r />'.includes(html[i] as string)) i++;
+  const name = lower(html.slice(start, i));
+  const attributes = new Map<string, string>();
+  for (;;) {
+    while (i < n && '\t\n\f\r /'.includes(html[i] as string)) i++;
+    if (i >= n) return undefined;
+    if (html[i] === '>') return { name, attributes, end: i + 1 };
+    start = i++;
+    while (i < n && !'\t\n\f\r />='.includes(html[i] as string)) i++;
+    const attribute = lower(html.slice(start, i));
+    while (i < n && SPACE.includes(html[i] as string)) i++;
+    let value = '';
+    if (html[i] === '=') {
+      i++;
+      while (i < n && SPACE.includes(html[i] as string)) i++;
+      const quote = html[i];
+      if (quote === '"' || quote === "'") {
+        const close = html.indexOf(quote, i + 1);
+        if (close < 0) return undefined;
+        value = html.slice(i + 1, close);
+        i = close + 1;
+      } else {
+        start = i;
+        while (i < n && !'\t\n\f\r >'.includes(html[i] as string)) i++;
+        value = html.slice(start, i);
+      }
+    }
+    if (!attributes.has(attribute)) attributes.set(attribute, decodeEntities(value));
+  }
+}
+
+/**
+ * Where a script that starts at `i` ends: before its end tag, or at the end of the page. Inside "<!--" a script can
+ * hold "<script>" and "</script>" as text, as the HTML standard's script data states say.
+ */
+function scriptEnd(html: string, i: number): number {
+  const token = /<!--|-->|<\/?script[\t\n\f\r />]/gi;
+  token.lastIndex = i;
+  let state: 'data' | 'escaped' | 'double' = 'data';
+  for (let m = token.exec(html); m; m = token.exec(html)) {
+    const text = m[0].toLowerCase();
+    if (text === '<!--') state = state === 'data' ? 'escaped' : state;
+    else if (text === '-->') state = 'data';
+    else if (text.startsWith('</')) {
+      if (state !== 'double') return m.index;
+      state = 'escaped';
+    } else if (state === 'escaped') state = 'double';
+  }
+  return html.length;
 }
 
 /** Whether a body starts like a JSON object: `{`, after any whitespace or byte order mark. */
@@ -215,44 +398,55 @@ function isJsonObject(bytes: Uint8Array): boolean {
   return bytes[i] === 0x7b;
 }
 
-const hasIqamah = (rel: string) => rel.toLowerCase().split(/\s+/).includes('iqamah');
-
 function decodeEntities(text: string): string {
-  return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|quot|apos|lt|gt));/gi, (whole, dec, hex, name) => {
-    if (dec || hex) {
-      const code = parseInt(dec ?? hex, dec ? 10 : 16);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' } as Record<string, string>)[String(name).toLowerCase()] ?? whole;
+  return text.replace(/&(?:#([0-9]{1,8})|#[xX]([0-9a-fA-F]{1,8})|(amp|quot|apos|lt|gt));/g, (_whole, dec, hex, name) => {
+    if (name) return ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' } as Record<string, string>)[name as string] as string;
+    const code = parseInt(dec ?? hex, dec ? 10 : 16);
+    // As in HTML: no character for 0, a surrogate or a number past the last code point.
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '�';
   });
 }
 
+/** Whether the answer means that there is nothing at the URL, rather than that the fetch failed (SPEC §4.1). */
+const notThere = (e: FetchError) =>
+  e.rule === 'size-limit'
+    ? !isJsonObject(bodyStart.get(e) ?? new Uint8Array())
+    : e.status !== undefined && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+
 /**
  * Finds the feed of a masjid's website as SPEC §4.1 says: its well-known URL, or else the one feed its home page links
- * to. The feed found this way speaks for that website (§4.4). Throws FetchError when there is none.
+ * to. The feed found this way speaks for that website (§4.4).
+ *
+ * Throws NoFeedError when the website has no feed. Throws another FetchError when a fetch failed: the well-known URL
+ * answered with a server error or not at all, for example. That says nothing about the feed, and the home page is
+ * not read then (rule find-failed). `etag` and `lastModified` are sent with requests for the feed only.
  */
 export async function findFeed(website: string, options: FetchOptions = {}): Promise<FoundFeed> {
   const origin = checkUrl(website).origin;
+  const wellKnown = `${origin}/.well-known/iqamah.json`;
   try {
-    const found = await fetchFeed(`${origin}/.well-known/iqamah.json`, options);
+    const found = await fetchFeed(wellKnown, options);
     // Some hosts answer every path with an HTML page: that is not a feed, so look for a home page link instead.
     if (found.status === 304 || isJsonObject(found.bytes)) return { ...found, via: 'well-known' };
   } catch (e) {
     // A feed that is there but too large is still the feed, and is rejected (rule size-limit).
-    if (!(e instanceof FetchError) || e.rule) throw e;
+    if (!(e instanceof FetchError) || !notThere(e)) throw e;
   }
   let home: FetchResult;
   try {
-    // A home page may be larger than a feed; only its <head> matters.
-    home = await fetchFeed(`${origin}/`, { ...options, accept: 'text/html', maxBytes: 4 * (options.maxBytes ?? MAX_BYTES) });
+    // A home page may be larger than a feed; only its <head> matters. It is not the feed: no etag is sent for it.
+    const { etag: _etag, lastModified: _lastModified, ...plain } = options;
+    home = await fetchFeed(`${origin}/`, { ...plain, accept: 'text/html', maxBytes: 4 * (options.maxBytes ?? MAX_BYTES) });
   } catch (e) {
-    throw new FetchError(`No feed at ${origin}/.well-known/iqamah.json, and the home page could not be read: ${(e as Error).message}`);
+    const message = `No feed at ${wellKnown}, and the home page could not be read: ${(e as Error).message}`;
+    if (!(e instanceof FetchError)) throw e;
+    throw e.rule !== 'size-limit' && notThere(e) ? new NoFeedError(message) : new FetchError(message, e.rule, e.status);
   }
   const links = feedLinks(new TextDecoder().decode(home.bytes), home.headers.link);
-  if (!links.length) throw new FetchError(`No feed at ${origin}/.well-known/iqamah.json, and the home page has no rel="iqamah" link.`);
-  if (links.length > 1) throw new FetchError(`The home page links to ${links.length} feeds, so all are ignored (rule home-link).`);
+  if (!links.length) throw new NoFeedError(`No feed at ${wellKnown}, and the home page has no rel="iqamah" link.`);
+  if (links.length > 1) throw new NoFeedError(`The home page links to ${links.length} feeds, so all are ignored (rule home-link).`);
   const target = links[0] as string;
-  if (!/^https:\/\//i.test(target)) throw new FetchError(`The home page links to ${target}, which is not an absolute https:// URL (rule home-link).`);
+  if (!/^https:\/\//i.test(target)) throw new NoFeedError(`The home page links to ${target}, which is not an absolute https:// URL (rule home-link).`);
   return { ...(await fetchFeed(target, options)), via: 'home-link' };
 }
 
@@ -294,7 +488,9 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
       (res) => {
         const status = res.statusCode ?? 0;
         if (status !== 200) {
-          res.resume();
+          // The body is not needed. Left to arrive, it would keep the connection open with no limit on its size.
+          res.on('error', () => {});
+          res.destroy();
           resolve({ status, headers: res.headers, bytes: new Uint8Array() });
           return;
         }
@@ -320,7 +516,9 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
           if (size > maxBytes) {
             res.destroy();
             decoder?.destroy();
-            reject(new FetchError(`The feed is larger than ${maxBytes} bytes.`, 'size-limit'));
+            const tooLarge = new FetchError(`The feed is larger than ${maxBytes} bytes.`, 'size-limit');
+            bodyStart.set(tooLarge, new Uint8Array(chunks[0] ?? chunk).slice(0, 64));
+            reject(tooLarge);
             return;
           }
           chunks.push(chunk);
@@ -329,7 +527,12 @@ function get(url: URL, address: string, options: FetchOptions, signal: AbortSign
         body.on('error', (e: Error) => reject(new FetchError(`Reading the feed failed: ${e.message}`)));
       },
     );
-    req.on('error', (e) => reject(signal.aborted ? e : new FetchError(`Fetching ${url.href} failed: ${e.message}`)));
+    req.on('error', (e: NodeJS.ErrnoException) => {
+      if (signal.aborted) return reject(e);
+      const failed = new FetchError(`Fetching ${url.href} failed: ${e.message}`);
+      if (UNREACHABLE.includes(e.code ?? '')) unreachable.add(failed);
+      reject(failed);
+    });
     if (signal.aborted) onAbort();
     else signal.addEventListener('abort', onAbort, { once: true });
     req.end();

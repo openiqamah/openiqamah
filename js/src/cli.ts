@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { checkFeed, oldestVersion } from './index.js';
+import { parseInstant } from './time.js';
 import { FetchError, fetchFeed } from './fetch.js';
 import type { CheckResult, Problem } from './types.js';
 
@@ -31,14 +32,17 @@ async function main(args: string[]): Promise<number> {
     console.error(USAGE);
     return 2;
   }
-  let now: string | undefined = new Date().toISOString();
+  let now = new Date();
   let json = false;
   let draft = false;
   for (let i = 0; i < rest.length; i++) {
+    const time = rest[i] === '--now' ? parseInstant(rest[i + 1] ?? '') : undefined;
     if (rest[i] === '--json') json = true;
     else if (rest[i] === '--draft') draft = true;
-    else if (rest[i] === '--now' && rest[i + 1] && !Number.isNaN(Date.parse(rest[i + 1] as string))) now = rest[++i];
-    else {
+    else if (time) {
+      now = time;
+      i++;
+    } else {
       console.error(USAGE);
       return 2;
     }
@@ -55,7 +59,15 @@ async function main(args: string[]): Promise<number> {
     console.error(safe(`${target}: ${e instanceof Error ? e.message : String(e)}`));
     return 2;
   }
-  const result = checkFeed(bytes, { ...(now === undefined ? {} : { now }), draft });
+  let result: CheckResult;
+  try {
+    result = checkFeed(bytes, { now, draft });
+  } catch (e) {
+    // A time at the very end of the calendar, whose date in the feed's time zone is past the year 9999.
+    if (!(e instanceof RangeError)) throw e;
+    console.error(safe(`--now: ${e.message}`));
+    return 2;
+  }
   return report(target, result, json, result.accepted ? oldestVersion(bytes) : undefined);
 }
 
@@ -80,10 +92,15 @@ function report(target: string, result: CheckResult, json: boolean, oldest: stri
   return status;
 }
 
-main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
-  (e) => {
-    console.error(e);
-    process.exit(2);
-  },
-);
+// process.exit() at once would drop output that is still on its way to a pipe, so the status is set and the process
+// ends when everything is written. Nothing should keep it alive after that; a DNS lookup that never answers would,
+// so it is ended once both streams are empty.
+function finish(code: number): void {
+  process.exitCode = code;
+  process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+}
+
+main(process.argv.slice(2)).then(finish, (e) => {
+  console.error(e);
+  finish(2);
+});

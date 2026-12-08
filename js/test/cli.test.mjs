@@ -67,3 +67,42 @@ test('usage errors and unreadable files: exit 2', () => {
   assert.equal(run('validate', join(cases, 'no-such-file.json')).status, 2);
   assert.equal(run('validate', 'http://example.org/feed.json').status, 2);
 });
+
+test('output larger than a pipe holds arrives whole', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'openiqamah-'));
+  try {
+    const file = join(dir, 'many.json');
+    writeFileSync(file, JSON.stringify({
+      openiqamah: '0.2', masjid: { name: 'M', timezone: 'UTC' }, updatedAt: '2026-12-07T15:00:00Z',
+      days: [{ date: '2026-12-10' }], special: Array.from({ length: 3000 }, () => ({ d: 1 })),
+    }));
+    const r = spawnSync(process.execPath, [cli, 'validate', file, '--json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.length > 500_000, String(r.stdout.length));
+    assert.ok(JSON.parse(r.stdout).schemaErrors.length > 3000);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--now takes an RFC 3339 time, and nothing looser', () => {
+  const file = join(cases, '0.2/minimal.json');
+  for (const now of ['2026-12-10T12:00:00Z', '2026-12-10t12:00:00.5-05:00']) assert.equal(run('validate', file, '--now', now).status, 0, now);
+  for (const now of ['December 10, 2026', '2026-12-10', '2026-12-10T12:00:00', '2026-02-30T12:00:00Z', '10000-01-01T00:00:00Z']) {
+    const r = run('validate', file, '--now', now);
+    assert.equal(r.status, 2, now);
+    assert.match(r.stderr, /Usage/);
+  }
+  // The last day of the calendar is a day later in Kiritimati: a usage error, not a stack trace.
+  const dir = mkdtempSync(join(tmpdir(), 'openiqamah-'));
+  try {
+    const file = join(dir, 'east.json');
+    writeFileSync(file, JSON.stringify({ openiqamah: '0.2', masjid: { name: 'M', timezone: 'Pacific/Kiritimati' },
+      updatedAt: '2026-12-07T15:00:00Z', days: [{ date: '2026-12-10' }] }));
+    const r = run('validate', file, '--now', '9999-12-31T12:00:00Z');
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /^--now: /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
