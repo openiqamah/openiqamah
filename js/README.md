@@ -51,6 +51,11 @@ version's schema, names an unknown time zone or a date that doesn't exist, or li
 an iqamah before its adhan, Jumu'ah on a day that isn't a Friday, and a Friday that is both cancelled and scheduled.
 It never throws for a bad document.
 
+It reads every released version. In a document of 0.1 or 0.2, which allow them, it warns about control characters,
+line breaks and bidirectional formatting characters in text (rule `text-chars`), and removes them from `feed`, so
+that its strings are safe to show (SPEC §5.3). `plainText` does the same to any string. The draft of the next version
+(0.3) is read only with `{ draft: true }`, or `--draft` on the command line: it may change until it is released.
+
 Times resolve to instants with the spec's rule for clock changes: a time that doesn't exist moves later by the gap,
 and one that happens twice is the first (`resolveTime`). A time from `24:00` is on the next date. Time zone offsets
 come from the platform's time zone data, through `Intl`; `masjid.timezone` is checked against the IANA release in
@@ -72,11 +77,23 @@ To find a masjid's feed from its website (SPEC §4.1), use `findFeed`. It tries 
 one feed the home page links to with `rel="iqamah"`. A feed found this way speaks for that website (§4.4).
 
 ```js
-import { findFeed } from 'openiqamah/fetch';
+import { findFeed, NoFeedError } from 'openiqamah/fetch';
 
-const { url, via, bytes } = await findFeed('https://masjid.example.org');
-// Keep fetching `url`. If `via` is 'home-link', check the home page again at least every 7 days (home-link-recheck).
+try {
+  const { url, via, bytes } = await findFeed('https://masjid.example.org');
+  // Keep fetching `url`. Call findFeed again at least every 7 days, and when `url` answers 404 or 410 (find-recheck).
+} catch (e) {
+  if (e instanceof NoFeedError) {
+    // The website has no feed: stop using the one found before.
+  } else {
+    // A fetch failed, which says nothing about the feed: keep what you have and try again later (find-failed).
+  }
+}
 ```
+
+`findFeed` goes on to the home page only when the well-known URL says that nothing is there: a 404, 410 or other
+4xx answer (except 408 and 429), or a page instead of a JSON object. A server error, a timeout or a refused redirect
+is a failed fetch.
 
 ## License
 

@@ -18,6 +18,10 @@
       "rule": "local-time",
       "outcome": "accept",
       "instants": { "/days/0/fajr/iqamah": "2026-12-10T11:15:00Z", "/jumuah/2/khutbah": "2026-12-11T17:30:00Z" },
+      "jumuah": {
+        "2026-12-11": ["12:30", "13:30"],
+        "2026-12-18": []
+      },
       "description": "The full example published at /examples/full.json."
     },
     {
@@ -60,6 +64,30 @@
       "outcome": "accept",
       "instants": { "/special/0/times/0": "2026-03-08T07:30:00Z" },
       "description": "02:30 does not exist on 2026-03-08 in New York (clocks go from 02:00 to 03:00): it is 03:30 EDT. The rule applies to 0.1 feeds too."
+    },
+    {
+      "id": "0.1/date-february-30",
+      "file": "cases/0.1/date-february-30.json",
+      "version": "0.1",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "A 0.1 feed with a date that doesn't exist. 0.1's schema accepts it, but the check applies to every version (SPEC 7.1)."
+    },
+    {
+      "id": "0.1/timezone-case",
+      "file": "cases/0.1/timezone-case.json",
+      "version": "0.1",
+      "rule": "timezone-known",
+      "outcome": "reject",
+      "description": "A 0.1 feed with its time zone in lowercase. The exact spelling is required in every version (SPEC 7.1)."
+    },
+    {
+      "id": "0.1/duplicate-key",
+      "file": "cases/0.1/duplicate-key.json",
+      "version": "0.1",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A 0.1 feed with a repeated member name. I-JSON is required in every version (SPEC 7.1)."
     },
     {
       "id": "0.2/minimal",
@@ -123,7 +151,13 @@
       "version": "0.2",
       "rule": "jumuah-cancel-alone",
       "outcome": "accept",
-      "description": "No Jumu'ah on 2026-12-25; the regular schedule on other Fridays."
+      "jumuah": {
+        "2026-12-11": ["12:30"],
+        "2026-12-18": ["12:30"],
+        "2026-12-25": [],
+        "2027-01-01": []
+      },
+      "description": "No Jumu'ah on 2026-12-25; the regular schedule on the other Fridays that `days` reaches."
     },
     {
       "id": "0.2/coverage-ok",
@@ -406,7 +440,11 @@
       "rule": "jumuah-cancel-alone",
       "outcome": "drop",
       "drop": ["/jumuah/1", "/jumuah/2"],
-      "description": "Jumu'ah both cancelled and held on 2026-12-25: both entries are dropped."
+      "jumuah": {
+        "2026-12-18": ["12:30"],
+        "2026-12-25": []
+      },
+      "description": "Jumu'ah both cancelled and held on 2026-12-25: both entries are dropped, and the regular schedule is not shown for that Friday either."
     },
     {
       "id": "0.2/isha-written-early",
@@ -423,6 +461,303 @@
       "rule": "late-times-written",
       "outcome": "warn",
       "description": "An additional Isha at 00:30, at the start of the date."
+    },
+    {
+      "id": "0.2/text-controls",
+      "file": "cases/0.2/text-controls.json",
+      "version": "0.2",
+      "rule": "text-chars",
+      "outcome": "warn",
+      "description": "0.2 allows a right-to-left override in the name and a line break in a note. A consumer warns, and removes them before showing the text."
+    },
+    {
+      "id": "0.2/noncharacter",
+      "file": "cases/0.2/noncharacter.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "An escaped noncharacter, U+FFFF. I-JSON forbids noncharacters; most parsers accept them."
+    },
+    {
+      "id": "0.3/minimal",
+      "file": "cases/0.3/minimal.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "The smallest useful feed, as 0.3."
+    },
+    {
+      "id": "0.3/text-marks",
+      "file": "cases/0.3/text-marks.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "Arabic and Urdu text with the direction marks U+200F, U+200E and U+061C, and a zero-width non-joiner. All are allowed."
+    },
+    {
+      "id": "0.3/text-bidi-override",
+      "file": "cases/0.3/text-bidi-override.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A right-to-left override (U+202E) in the name: it could make the name display as another masjid's."
+    },
+    {
+      "id": "0.3/text-isolate",
+      "file": "cases/0.3/text-isolate.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Bidirectional isolates (U+2067, U+2069) in a note."
+    },
+    {
+      "id": "0.3/text-line-break",
+      "file": "cases/0.3/text-line-break.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A line break in a note. Every string is one line."
+    },
+    {
+      "id": "0.3/text-control",
+      "file": "cases/0.3/text-control.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A NUL character in the name. JSON allows it escaped."
+    },
+    {
+      "id": "0.3/text-in-extension",
+      "file": "cases/0.3/text-in-extension.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "A line break in an extension field. Text rules cover the fields the schema defines; a consumer that uses an extension decides."
+    },
+    {
+      "id": "0.3/website-space",
+      "file": "cases/0.3/website-space.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A space in masjid.website."
+    },
+    {
+      "id": "0.3/noncharacter",
+      "file": "cases/0.3/noncharacter.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A noncharacter, U+FDD0, written as UTF-8 rather than escaped."
+    },
+    {
+      "id": "0.3/nested-64",
+      "file": "cases/0.3/nested-64.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "accept",
+      "description": "Arrays nested 64 deep, counting the top-level object: the most allowed."
+    },
+    {
+      "id": "0.3/nested-65",
+      "file": "cases/0.3/nested-65.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "Arrays nested 65 deep, counting the top-level object: one too many."
+    },
+    {
+      "id": "0.3/number-too-large",
+      "file": "cases/0.3/number-too-large.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A latitude of 1e400, which is infinite as a double. Checked before the schema."
+    },
+    {
+      "id": "0.2/late-after-dst-gap",
+      "file": "cases/0.2/late-after-dst-gap.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/special/0/times/0": "2026-03-08T07:30:00Z" },
+      "description": "27:30 on 2026-03-07 is 03:30 on 8 March in New York, after the clocks went forward: 03:30 EDT, not three and a half hours after midnight."
+    },
+    {
+      "id": "0.2/late-after-dst-overlap",
+      "file": "cases/0.2/late-after-dst-overlap.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/special/0/times/0": "2026-11-01T07:30:00Z" },
+      "description": "26:30 on 2026-10-31 is 02:30 on 1 November in New York, after the clocks went back: 02:30 EST, not two and a half hours after midnight."
+    },
+    {
+      "id": "0.2/dst-gap-at-midnight",
+      "file": "cases/0.2/dst-gap-at-midnight.json",
+      "version": "0.2",
+      "rule": "local-time",
+      "outcome": "accept",
+      "instants": { "/days/0/isha/iqamah": "2026-04-23T22:30:00Z" },
+      "description": "In Cairo the clocks go from 00:00 to 01:00 on 2026-04-24, so 24:30 on 23 April does not exist: it moves later by the gap, to 01:30."
+    },
+    {
+      "id": "0.2/nan",
+      "file": "cases/0.2/nan.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "`NaN` is not JSON. Python's json module reads it unless told not to, and NaN passes a minimum and a maximum."
+    },
+    {
+      "id": "0.3/duplicate-key-escaped",
+      "file": "cases/0.3/duplicate-key-escaped.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "`iqamah` twice in one object, once written with an escape: names are compared after escapes are decoded."
+    },
+    {
+      "id": "0.3/text-trailing-newline",
+      "file": "cases/0.3/text-trailing-newline.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A note that ends with a line break. With Python's re.search, `$` in the text pattern matches before it."
+    },
+    {
+      "id": "0.2/version-number",
+      "file": "cases/0.2/version-number.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`openiqamah` is the number 0.2, not the string \"0.2\"."
+    },
+    {
+      "id": "0.3/name-200-astral",
+      "file": "cases/0.3/name-200-astral.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "A name of 200 characters outside the Basic Multilingual Plane: lengths count code points, and this is 400 UTF-16 units."
+    },
+    {
+      "id": "0.3/name-201-astral",
+      "file": "cases/0.3/name-201-astral.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A name of 201 code points: one too many."
+    },
+    {
+      "id": "0.3/website-userinfo",
+      "file": "cases/0.3/website-userinfo.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A website with a user name: it reads as masjid.example, and its host is evil.example."
+    },
+    {
+      "id": "0.3/website-no-host",
+      "file": "cases/0.3/website-no-host.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A website with no host."
+    },
+    {
+      "id": "0.3/updated-at-no-seconds",
+      "file": "cases/0.3/updated-at-no-seconds.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`updatedAt` without seconds: RFC 3339 requires them, and from 0.3 so does the schema."
+    },
+    {
+      "id": "0.3/updated-at-out-of-range",
+      "file": "cases/0.3/updated-at-out-of-range.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`updatedAt` at hour 25."
+    },
+    {
+      "id": "0.2/timezone-legacy-name",
+      "file": "cases/0.2/timezone-legacy-name.json",
+      "version": "0.2",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "`EST5EDT` is a name of the time zone database, but the schemas of 0.1 and 0.2 do not accept a digit there."
+    },
+    {
+      "id": "0.3/timezone-legacy-name",
+      "file": "cases/0.3/timezone-legacy-name.json",
+      "version": "0.3",
+      "rule": "timezone-known",
+      "outcome": "accept",
+      "description": "`EST5EDT` is a name of the time zone database, and 0.3 accepts it."
+    },
+    {
+      "id": "0.2/date-february-29-common-year",
+      "file": "cases/0.2/date-february-29-common-year.json",
+      "version": "0.2",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "2027 is not a leap year: 2027-02-29 does not exist."
+    },
+    {
+      "id": "0.2/date-jumuah-february-30",
+      "file": "cases/0.2/date-jumuah-february-30.json",
+      "version": "0.2",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "A Jumu'ah entry dated 2026-02-30: the document is rejected for the date, before the entry could be dropped for not being a Friday."
+    },
+    {
+      "id": "0.2/iqamah-before-adhan-with-additional",
+      "file": "cases/0.2/iqamah-before-adhan-with-additional.json",
+      "version": "0.2",
+      "rule": "iqamah-after-adhan",
+      "outcome": "drop",
+      "drop": ["/days/0/isha"],
+      "description": "Isha's iqamah is before its adhan: the prayer is dropped with its additional congregations, which are not checked or reported one by one."
+    },
+    {
+      "id": "0.2/iqamah-equals-adhan",
+      "file": "cases/0.2/iqamah-equals-adhan.json",
+      "version": "0.2",
+      "rule": "iqamah-after-adhan",
+      "outcome": "accept",
+      "description": "An iqamah at the same minute as its adhan is not earlier than it."
+    },
+    {
+      "id": "0.2/jumuah-regular-range",
+      "file": "cases/0.2/jumuah-regular-range.json",
+      "version": "0.2",
+      "rule": "jumuah-regular",
+      "outcome": "accept",
+      "jumuah": {
+        "2026-12-04": [],
+        "2026-12-11": ["12:30", "13:30"],
+        "2026-12-18": ["12:30", "13:30"],
+        "2026-12-25": []
+      },
+      "description": "The regular Jumu'ah applies from the first date in `days` to the last, also on a Friday with no entry in `days`, and not before or after."
+    },
+    {
+      "id": "0.2/jumuah-dated-replaces",
+      "file": "cases/0.2/jumuah-dated-replaces.json",
+      "version": "0.2",
+      "rule": "jumuah-dated",
+      "outcome": "accept",
+      "jumuah": {
+        "2026-12-11": ["12:30", "13:30"],
+        "2026-12-18": ["13:00"],
+        "2026-12-25": [],
+        "2027-01-01": [],
+        "2027-01-08": ["12:45"]
+      },
+      "description": "Entries with a date replace the regular schedule on that Friday, and apply on their date even after the last date in `days`."
     }
   ]
 }

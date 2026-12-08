@@ -3,6 +3,7 @@
 // --since checks only the websites added since that revision, for a pull request; otherwise all of them.
 // Exit status: 1 when the file itself has problems, or with --since when an added website has no usable feed;
 // otherwise 0, even when listed feeds fail (the weekly check reports those in an issue instead).
+// A feed that has ended, with no date from today on, is not usable.
 // Needs the built library: npm run build --workspace js.
 
 import { execFileSync } from 'node:child_process';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
 import { checkFeed } from '../js/dist/index.js';
 import { findFeed } from '../js/dist/fetch.js';
-import { readResults, render } from './render.mjs';
+import { isMain, readResults, render } from './render.mjs';
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 const FILE = 'site/directory.json';
@@ -29,7 +30,7 @@ export function lint(text) {
   const keys = Object.keys(data ?? {}).sort().join();
   if (typeof data !== 'object' || Array.isArray(data) || keys !== 'description,websites') {
     problems.push(`${FILE} must be an object with exactly "description" and "websites".`);
-  }
+  } else if (typeof data.description !== 'string') problems.push('"description" must be text.');
   const websites = Array.isArray(data?.websites) ? data.websites : [];
   if (!Array.isArray(data?.websites)) problems.push('"websites" must be an array.');
   websites.forEach((w, i) => {
@@ -39,7 +40,8 @@ export function lint(text) {
     } catch {
       return problems.push(`Entry ${i + 1} is not a URL: ${String(w)}`);
     }
-    if (typeof w !== 'string' || url.protocol !== 'https:' || url.origin !== w || url.port || isIP(url.hostname.replace(/^\[|\]$/g, '')) || !url.hostname.includes('.')) {
+    // A host name with a dot at the end is the same website as without it: it would be listed twice.
+    if (typeof w !== 'string' || url.protocol !== 'https:' || url.origin !== w || url.port || isIP(url.hostname.replace(/^\[|\]$/g, '')) || !url.hostname.includes('.') || url.hostname.endsWith('.')) {
       problems.push(`Entry ${i + 1} must be a website's address alone, like https://masjid.example.org: ${String(w)}`);
     }
     if (i > 0 && !(websites[i - 1] < w)) problems.push(`Entry ${i + 1} must come after entry ${i}: keep the list sorted, each website once.`);
@@ -57,13 +59,21 @@ export async function checkWebsite(website, now, options = {}) {
   }
   const result = checkFeed(found.bytes, { now });
   const outcome = !result.accepted ? 'reject' : result.dropped.length ? 'drop' : result.warnings.length ? 'warn' : 'accept';
-  const problems = [...(result.rejected ? [result.rejected] : []), ...result.dropped, ...result.warnings];
-  // The feed should speak for this website (SPEC §4.4).
+  const problems = [];
+  // The feed should speak for this website (SPEC §4.4). First in the list, which is cut to 10: the feed's author
+  // decides how many problems of its own it has, and must not be able to push this one out.
   const own = result.feed?.masjid.website;
   if (own && URL.parse(own)?.hostname !== new URL(website).hostname) {
     problems.push({ rule: 'verify-host', path: '/masjid/website', message: `The feed says the masjid's website is ${own}.` });
   }
-  return { website, ok: result.accepted, via: found.via, feed: found.url, outcome, problems: problems.slice(0, 10) };
+  // A feed with no date from today on has no times for anyone: listed as failing, and kept in the list too.
+  const ended = result.warnings.filter((w) => w.rule === 'feed-ended');
+  const others = result.warnings.filter((w) => w.rule !== 'feed-ended');
+  problems.push(...ended, ...(result.rejected ? [result.rejected] : []), ...result.dropped, ...others);
+  return {
+    website, ok: result.accepted && !ended.length, via: found.via, feed: found.url, outcome, ended: ended.length > 0,
+    problems: problems.slice(0, 10),
+  };
 }
 
 async function main(args) {
@@ -103,4 +113,4 @@ async function main(args) {
   return failed ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

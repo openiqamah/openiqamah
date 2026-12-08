@@ -7,10 +7,12 @@ import unittest
 from pathlib import Path
 
 import openiqamah
-from openiqamah import check_feed, resolve_time
+from openiqamah import check_feed, jumuah_on, resolve_time
 
 SUITE = Path(__file__).resolve().parents[2] / "conformance"
 MANIFEST = json.loads((SUITE / "manifest.json").read_text("utf-8"))
+# Released versions, then the draft, which the suite reads too (README: Running a case).
+VERSIONS = ["0.1", "0.2", "0.3"]
 
 
 def bytes_of(case: dict) -> bytes:
@@ -26,7 +28,7 @@ def pointer(doc, path: str):
 
 class Conformance(unittest.TestCase):
     def run_case(self, case: dict, data: bytes) -> None:
-        result = check_feed(data, now=case.get("now"))
+        result = check_feed(data, now=case.get("now"), draft=True)
         rules = lambda problems: sorted({p.rule for p in problems})  # noqa: E731
         reason = result.rejected.message if result.rejected else ""
         if case["outcome"] == "reject":
@@ -47,20 +49,26 @@ class Conformance(unittest.TestCase):
             date = pointer(doc, "/".join(path.split("/")[:3]))["date"]
             at = resolve_time(date, pointer(doc, path), doc["masjid"]["timezone"])
             self.assertEqual(at.strftime("%Y-%m-%dT%H:%M:%SZ"), want, path)
+        for date, want in case.get("jumuah", {}).items():
+            jumuah = jumuah_on(result, date)
+            self.assertEqual([j["khutbah"] for j in jumuah.entries] if jumuah.status == "held" else [], want, f"Jumu'ah on {date}")
 
     def test_cases(self) -> None:
         for case in MANIFEST["cases"]:
             with self.subTest(case["id"]):
                 self.run_case(case, bytes_of(case))
 
-    def test_every_01_case_reads_as_02(self) -> None:
+    def test_every_case_reads_the_same_as_a_later_version(self) -> None:
+        # SPEC 7, except for text that 0.3 forbids (text-chars).
         for case in MANIFEST["cases"]:
-            if case["version"] != "0.1" or case["outcome"] == "reject":
+            self.assertIn(case["version"], VERSIONS, case["id"])
+            if case["outcome"] == "reject" or case["rule"] == "text-chars":
                 continue
-            with self.subTest(case["id"]):
-                data = bytes_of(case).replace(b'"openiqamah": "0.1"', b'"openiqamah": "0.2"')
-                self.assertIn(b'"0.2"', data)
-                self.run_case(case, data)
+            declared = f'"openiqamah": "{case["version"]}"'.encode()
+            for later in VERSIONS[VERSIONS.index(case["version"]) + 1:]:
+                with self.subTest(case["id"], version=later):
+                    self.assertIn(declared, bytes_of(case))
+                    self.run_case(case, bytes_of(case).replace(declared, f'"openiqamah": "{later}"'.encode()))
 
     def test_time_zone_list_is_the_suites(self) -> None:
         self.assertEqual(openiqamah.TZDB_VERSION, MANIFEST["tzdb"]["version"])

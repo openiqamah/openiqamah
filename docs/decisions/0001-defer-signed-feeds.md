@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-07
-- **Applies to:** 0.2
+- **Applies to:** 0.2 and later versions, until a later decision replaces this one
 
 ## Context
 
@@ -31,8 +31,8 @@ domain owner wouldn't have the key.
 - **Keys are the hard part, not signatures.** A masjid has to keep a key, often through a volunteer who leaves, and
   consumers need a way to learn the right key the first time and when it changes. A scheme that gets this wrong
   locks masjids out of their own feeds. Choosing one deserves its own comment period, with vendors who would run it.
-- **The gaps are small today.** Consumers fetch feeds from the masjid's host. The planned directory of feeds on
-  openiqamah.org links to feeds rather than copying them. Lapsed domains are partly covered by the review rule.
+- **The gaps are small today.** Consumers fetch feeds from the masjid's host. The directory on openiqamah.org
+  lists masjid websites rather than copying their feeds. Lapsed domains are partly covered by the review rule.
 
 ## What would make us revisit it
 

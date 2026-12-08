@@ -1,6 +1,6 @@
-// Reads a document as SPEC §3.1 requires: UTF-8 without a byte order mark (json-utf8), and I-JSON, RFC 7493
-// (json-ijson). JSON.parse can't be used: it lets the last of two members with the same name win, and accepts
-// unpaired surrogates, where other parsers differ.
+// Reads a document as SPEC §3.1 requires: UTF-8 without a byte order mark (json-utf8), and I-JSON, RFC 7493, as
+// §3.1 makes it exact (json-ijson). JSON.parse can't be used: it lets the last of two members with the same name win,
+// and accepts unpaired surrogates and noncharacters, where other parsers differ.
 
 export class JsonError extends Error {
   constructor(
@@ -24,10 +24,29 @@ export function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
-const MAX_DEPTH = 128;
+/**
+ * A value from a document as JSON in printable ASCII, for a message: what Python's json.dumps writes. JSON.stringify
+ * alone leaves bidirectional overrides and C1 controls as they are, and a message is shown to a person. Long values
+ * are cut: a message must not carry a megabyte of the document.
+ */
+export function quoted(value: unknown): string {
+  const short = typeof value === 'string' ? value.slice(0, 60) : value;
+  const text = JSON.stringify(short ?? null).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return text.length > 60 ? `${text.slice(0, 60)}...` : text;
+}
+
+/** How deep arrays and objects may nest: the top-level object is at depth 1 (SPEC §3.1). */
+export const MAX_DEPTH = 64;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 
-/** Parses I-JSON: JSON with unique member names, no unpaired surrogates, and numbers a double can hold. */
+/** U+FDD0 to U+FDEF, and the last two code points of every plane: I-JSON allows none of them (RFC 7493 §2.1). */
+const isNoncharacter = (code: number) => (code >= 0xfdd0 && code <= 0xfdef) || (code & 0xfffe) === 0xfffe;
+const pair = (high: number, low: number) => ((high - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
+
+/**
+ * Parses I-JSON as SPEC §3.1 makes it exact: unique member names, no unpaired surrogates or noncharacters, finite
+ * numbers, and at most MAX_DEPTH levels of arrays and objects.
+ */
 export function parseIJson(text: string): unknown {
   let i = 0;
   const fail = (message: string): never => {
@@ -71,9 +90,12 @@ export function parseIJson(text: string): unknown {
             i += 2;
             const low = hex4();
             if (low < 0xdc00 || low > 0xdfff) fail('Unpaired surrogate');
+            if (isNoncharacter(pair(unit, low))) fail('Noncharacter in a string');
             out += String.fromCharCode(unit, low);
           } else if (unit >= 0xdc00 && unit <= 0xdfff) {
             fail('Unpaired surrogate');
+          } else if (isNoncharacter(unit)) {
+            fail('Noncharacter in a string');
           } else {
             out += String.fromCharCode(unit);
           }
@@ -85,11 +107,13 @@ export function parseIJson(text: string): unknown {
       if (c >= 0xd800 && c <= 0xdbff) {
         const next = text.charCodeAt(i + 1);
         if (!(next >= 0xdc00 && next <= 0xdfff)) fail('Unpaired surrogate');
+        if (isNoncharacter(pair(c, next))) fail('Noncharacter in a string');
         out += text.slice(i, i + 2);
         i += 2;
         continue;
       }
       if (c >= 0xdc00 && c <= 0xdfff) fail('Unpaired surrogate');
+      if (isNoncharacter(c)) fail('Noncharacter in a string');
       out += text[i];
       i++;
     }
@@ -103,10 +127,11 @@ export function parseIJson(text: string): unknown {
     if (!Number.isFinite(n)) fail('Number too large');
     return n;
   };
+  // depth: how many arrays and objects enclose the value.
   const value = (depth: number): unknown => {
-    if (depth > MAX_DEPTH) fail('Nested too deeply');
     space();
     const c = text[i];
+    if ((c === '{' || c === '[') && depth >= MAX_DEPTH) fail(`Nested more than ${MAX_DEPTH} deep`);
     if (c === '{') {
       i++;
       const object: Record<string, unknown> = {};
@@ -120,7 +145,7 @@ export function parseIJson(text: string): unknown {
         space();
         if (text[i] !== '"') fail('Expected a member name');
         const name = string();
-        if (names.has(name)) fail(`Duplicate member name ${JSON.stringify(name)}`);
+        if (names.has(name)) fail(`Duplicate member name ${quoted(name)}`);
         names.add(name);
         space();
         if (text[i] !== ':') fail('Expected ":"');
