@@ -1,8 +1,8 @@
-# Open Iqamah 0.2
+# Open Iqamah 0.3
 
-**Status:** 0.2, released 2026-12-08. A released version never changes (§7): this text is kept at
-[tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md), and later versions are drafted here. Comments
-are welcome in [Discussions](https://github.com/openiqamah/openiqamah/discussions), issues and pull requests.
+**Status:** draft of 0.3, not released. It may change until it is released. The released version is 0.2: its text
+is at [tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md) (§7). Comments are welcome in
+[Discussions](https://github.com/openiqamah/openiqamah/discussions), issues and pull requests.
 
 ## 1. Purpose
 
@@ -59,6 +59,9 @@ way, the masjid is saying that this feed speaks for it (§4.4):
 - [`home-link`] A home page link MUST be an absolute `https://` URL. A home page MUST NOT link to more than one feed;
   consumers ignore all of its links if it does.
 
+A home page may redirect, for example from `masjid.example` to `www.masjid.example`, or to a page on a website
+builder. The link is then read from the page the redirects end at, and the feed still speaks for `<host>` (§4.1, §4.4).
+
 To stop using a vendor, the masjid changes or removes the redirect or the link. Consumers follow the change at their
 next check (§4.1, §4.2). A website at a path on a shared host, such as a page on a social network, has no home page
 of its own and can't link to a feed this way.
@@ -89,20 +92,31 @@ What a consumer may do with a notification is in §4.6.
 
 ## 3. The document
 
-The document is a JSON object. `https://openiqamah.org/schema/0.2.json` (JSON Schema 2020-12) is the normative
-definition of its shape; this section gives the meaning.
+The document is a JSON object. `https://openiqamah.org/draft/0.3.json` (JSON Schema 2020-12) is the normative
+definition of its shape while 0.3 is a draft; this section gives the meaning.
 
 ### 3.1 JSON
 
 - [`json-utf8`] The document MUST be UTF-8, without a byte order mark.
-- [`json-ijson`] The document MUST be I-JSON (RFC 7493). In particular, no object may have two members with the same
-  name: JSON parsers disagree about which one wins, so two apps would show different times from one feed.
+- [`json-ijson`] The document MUST be I-JSON (RFC 7493). JSON parsers disagree at the edges, and two apps that read one
+  feed differently would show different times, so this is exactly what that means here:
+  - It is JSON as RFC 8259 defines it: no `NaN`, `Infinity`, comments or trailing commas.
+  - No object has two members with the same name, compared after escapes are decoded, so `"a"` and `"\u0061"` are the
+    same name. Parsers disagree about which one wins.
+  - No string or member name contains a surrogate code point, as from an unpaired escape such as `"\ud800"`, or a
+    noncharacter: U+FDD0 to U+FDEF, and the last two code points of every plane (U+FFFE, U+FFFF, U+1FFFE, U+1FFFF,
+    and so on to U+10FFFF).
+  - Every number is finite when read as an IEEE 754 double: `1e400` is not allowed. A number with more digits than a
+    double holds is read as the nearest double.
+  - Arrays and objects are nested at most 64 deep, counting the top-level object as 1.
+
+  RFC 7493 only advises against large numbers, and sets no limit on nesting: the last two items make both exact.
 
 ### 3.2 Top level
 
 | Field         | Required | Meaning                                                        |
 | ------------- | -------- | -------------------------------------------------------------- |
-| `openiqamah`  | yes      | The spec version, `"0.2"`.                                     |
+| `openiqamah`  | yes      | The spec version, `"0.3"`.                                     |
 | `masjid`      | yes      | Who the feed is about (§3.3).                                  |
 | `updatedAt`   | yes      | When the content last changed, RFC 3339 with an offset or `Z`. |
 | `days`        | yes      | Daily prayers, 1 to 400 entries (§3.5).                        |
@@ -230,7 +244,21 @@ minor versions (§4.3, §7).
 
 ### 3.10 Text
 
-[`plain-text`] Every string is plain text. Producers MUST NOT put markup in it. Consumers display it as text (§5.3).
+[`plain-text`] Every string is plain text, on one line. Producers MUST NOT put markup in it. Consumers display it as
+text (§5.3).
+
+[`text-chars`] A string MUST NOT contain these characters, which can hide text or change the order it is shown in:
+
+- control characters, U+0000 to U+001F and U+007F to U+009F, which include tabs and line breaks;
+- the line and paragraph separators, U+2028 and U+2029;
+- bidirectional embeddings, overrides and isolates, U+202A to U+202E and U+2066 to U+2069. An override can make a
+  masjid's name display as another masjid's, or a note show a different time.
+
+The direction marks U+200E, U+200F and U+061C are allowed, as are joiners such as U+200C: text that mixes Arabic or
+Urdu with Latin script needs them. The schema rejects these characters in every string it defines, and a space in
+`masjid.website` too. Fields named `x-` are not checked: a consumer that uses one follows §5.3. 0.1 and 0.2 allow
+these characters: in their documents, a validator warns about them (§4.3), and consumers remove them before showing
+the text (§5.3).
 
 ## 4. Consuming a feed
 
@@ -239,9 +267,13 @@ minor versions (§4.3, §7).
 To find the feed of a masjid whose website is on a given host:
 
 1. Fetch `https://<host>/.well-known/iqamah.json`, following redirects. If it returns a feed, that is the feed.
-2. Otherwise, fetch `https://<host>/` and look for a feed link (§2.2): a `Link` header with `rel="iqamah"`, or a
-   `<link>` element whose `rel` includes `iqamah`. If there is exactly one, fetch its target.
+2. Otherwise, fetch `https://<host>/`, following redirects, and look for a feed link (§2.2) in the final response: a
+   `Link` header with `rel="iqamah"`, or a `<link>` element in its `<head>` whose `rel` includes `iqamah`. If there
+   is exactly one, fetch its target.
 
+- [`home-redirect`] A consumer MUST read the feed link only from the final response, never from a redirect's headers.
+  The feed speaks for `<host>`, where the consumer started, and not for a host a redirect led to (§4.4): only the
+  owner of `<host>` can make its home page redirect, as with its well-known URL.
 - [`find-order`] Consumers SHOULD try the well-known URL first. When both lead to a feed, the well-known URL wins.
 - [`home-link-recheck`] A consumer that found a feed through a home page link MUST check the home page again at least
   every 7 days. If the link has changed, it follows the new one; if it is gone, it stops using the feed.
@@ -272,16 +304,21 @@ uses none of it. Step 4 drops one item and keeps the rest. Step 5 only warns.
    - [`jumuah-cancel-alone`]: drop every entry for that date.
 
    A consumer does not show a dropped item, and does not check it further.
-5. **Warnings**: [`late-times-written`], and, given the current time, [`feed-ended`] or [`days-coverage`] (§4.5).
+5. **Warnings**: [`late-times-written`], [`text-chars`] in a document of a version whose schema allows those
+   characters, and, given the current time, [`feed-ended`] or [`days-coverage`] (§4.5).
+
+The steps are the same for a document of every version a consumer reads ([`read-older`]): only the schema in step 2
+depends on the version (§7.1).
 
 [`reject-keep-last`] A consumer that rejects a document MUST NOT use any of it, and SHOULD keep using the last
 document it accepted from that URL, for the dates it covers.
 
 ### 4.4 Which host a feed speaks for
 
-A feed speaks for the host it was found from (§4.1): the host of the well-known URL, even when that URL redirects, or
-the host whose home page links to it. Control of the masjid's website is the proof that the feed is the masjid's, as
-with `security.txt` and domain validation.
+A feed speaks for the host it was found from (§4.1): the host of the well-known URL, or the host whose home page links
+to it, even when that URL or that home page redirects. Either way it is `<host>`, where the consumer started, not a
+host a redirect led to. Control of the masjid's website is the proof that the feed is the masjid's, as with
+`security.txt` and domain validation.
 
 - [`verify-host`] A consumer that lets someone link a feed to a masjid SHOULD check that the feed was found from that
   masjid's own website. When the feed has `masjid.website`, that is the website to check.
@@ -324,7 +361,9 @@ everything in a feed is public.
   `masjid.name` or `masjid.timezone` changes.
 - Whoever controls a masjid's website controls its feed (§4.4). If the masjid's domain lapses and someone else
   registers it, they control the feed too. The review rule above catches the most likely changes. Signed feeds, which
-  would not depend on the domain, are not in 0.2 (§9).
+  would not depend on the domain, are not in 0.3 (§9).
+- A masjid whose well-known URL or home page redirects gives its feed to whoever controls the page the redirect leads
+  to (§4.4), such as a website builder or a vendor.
 
 ### 5.2 Fetching
 
@@ -334,12 +373,19 @@ everything in a feed is public.
   - Resolve the host, refuse private, loopback, link-local and cloud metadata addresses, and connect to the address
     that was checked.
   - Check again after each redirect, and follow at most 3 redirects.
-  - Cap the size at 1 MiB after decoding, and the time at 10 seconds.
+  - Cap the size at 1 MiB after decoding (4 MiB for a home page, of which only the `<head>` matters), and the time
+    at 10 seconds.
 
 ### 5.3 Displaying
 
 - [`display-text`] Strings are untrusted input. Consumers MUST display them as text, escaped for the place they are
   shown.
+- [`display-controls`] Before showing a string from a document of any version, consumers MUST remove the characters
+  that §3.10 forbids, or replace them with a space. Documents of 0.1 and 0.2 can contain them, and a bidirectional
+  override in a name or a note changes what the reader sees.
+- [`display-isolate`] Consumers SHOULD show each string isolated from the text around it, as HTML's `<bdi>` element
+  or `dir="auto"` does, so that right-to-left text in a name or a note can't change the order of a time shown next
+  to it.
 - [`csv-escape`] A consumer that exports CSV MUST escape cells that begin with `=`, `+`, `-` or `@`.
 
 ## 6. Privacy considerations
@@ -360,14 +406,18 @@ Each version has a release date, a schema and a text:
 | 0.1     | 2026-12-07 | `https://openiqamah.org/schema/0.1.json` | [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md) |
 | 0.2     | 2026-12-08 | `https://openiqamah.org/schema/0.2.json` | [tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md) |
 
-Every 0.1 feed that is I-JSON (§3.1) is a valid 0.2 feed, with the same meaning, once its `openiqamah` is changed to
-`"0.2"`.
+0.3 is a draft. Its schema is at `https://openiqamah.org/draft/0.3.json` until it is released, and may change until
+then.
 
 - A released version never changes. Its schema stays published at its URL, byte for byte, and its text stays at its
-  tag. Producers and consumers can pin a version and keep working.
+  tag, so a producer can pin a version and keep working. How a consumer reads a document is set by the text the
+  consumer implements, for every version it reads: §7.1 lists where that differs from an earlier text.
 - Any change to the format, before 1.0 too, is released as a new version with its own schema. Older versions stay
   published.
-- Before 1.0, a new version may change the format in any way, and a consumer reads only the versions it supports.
+- Before 1.0, a new version may change the format in any way.
+- [`read-older`] A consumer MUST read every earlier version, not only the newest it supports: before 1.0, every version
+  from 0.1; from 1.0, every earlier version with the same major number. Producers declare the oldest version their
+  feed is valid in ([`oldest-version`]), so a consumer that read only the newest would reject current feeds.
 - From 1.0, a version is `major.minor`, and a consumer keeps reading a feed that moves to a later minor version:
   - A minor version (1.1, 1.2) only adds optional fields that a consumer can ignore without misreading the rest of
     the feed. Every existing field keeps exactly its rules and meaning: no new allowed values (such as a third
@@ -380,6 +430,27 @@ Every 0.1 feed that is I-JSON (§3.1) is a valid 0.2 feed, with the same meaning
     producers check their feed against the version's own schema.
 - [`oldest-version`] A producer SHOULD declare the oldest version its feed is valid in, so that consumers that have
   not upgraded can still read it. A feed that uses nothing new in 0.2 declares `"0.1"`.
+
+Every document that a consumer of 0.3 accepts as 0.1 or 0.2 is valid as 0.3, with the same meaning, once its
+`openiqamah` is changed to `"0.3"`, unless one of its strings has a character that §3.10 forbids or `masjid.website`
+has a space.
+
+### 7.1 Reading an earlier version
+
+A consumer checks a document of an earlier version as §4.3 says, with that version's schema in step 2. Every other
+step is this text's, so a check that the earlier text did not have applies to its documents too. Each of these was
+added because the earlier text left the case open, and there is no safe way to read it:
+
+| Check            | Added in               | A document of an earlier version is rejected when                         |
+| ---------------- | ---------------------- | ------------------------------------------------------------------------- |
+| `json-utf8`      | 0.2                    | It starts with a byte order mark. RFC 8259 already forbids one in JSON sent over a network. |
+| `json-ijson`     | 0.2, made exact in 0.3 | A member name repeats, a string has an unpaired surrogate or a noncharacter, a number is too large for a double, or arrays and objects nest more than 64 deep (§3.1). |
+| `timezone-known` | 0.2                    | Its time zone is not spelled exactly as in the time zone database, such as in another case, which platforms resolve differently. |
+| `date-exists`    | 0.2                    | It has a date that doesn't exist, such as `2026-02-30`.                    |
+
+Such a document is rejected although its own text allows it. The warnings of step 5, such as [`text-chars`], and the
+rules for showing text (§5.3) apply to every version too. From 1.0 no check reaches back: one that a later version
+adds applies only to documents of that version and later, so a feed that is valid in 1.0 stays readable as 1.0.
 
 ## 8. Mapping from SalahAPI 1.0
 
@@ -400,13 +471,13 @@ follows:
 
 A SalahAPI time after midnight for Maghrib or Isha maps to `24:00` to `29:59` (§3.4).
 
-## 9. Not in 0.2
+## 9. Not in 0.3
 
 Planned for later versions, in roughly this order:
 
 - Iqamah rules, such as "10 minutes after adhan", alongside explicit times.
 - The Hijri date as the masjid announces it.
-- Signed feeds, so that a feed can be checked without trusting the host it came from. Why they are not in 0.2 is in
+- Signed feeds, so that a feed can be checked without trusting the host it came from. Why they are not in 0.3 is in
   [`docs/decisions/0001-defer-signed-feeds.md`](docs/decisions/0001-defer-signed-feeds.md).
 - Finding a feed from a domain through DNS, for masjids with no website.
 - Pushing changes with a key scoped to one masjid, beyond the notifications in §2.4.
@@ -415,7 +486,8 @@ Planned for later versions, in roughly this order:
 
 "Document" rules can be checked on a feed alone, and a validator reports them; the conformance suite has a case for
 each, with the outcome: the document is rejected, an item is dropped, or a warning is given (§4.3). `local-time` is
-checked through the instants a time resolves to.
+checked through the instants a time resolves to. `text-chars` warns in a 0.1 or 0.2 document; from 0.3 the schema
+rejects the document instead (`schema-valid`).
 
 | Rule                  | Section | Applies to | Outcome |
 | --------------------- | ------- | ---------- | ------- |
@@ -442,6 +514,8 @@ checked through the instants a time resolves to.
 | `jumuah-cancel-alone` | 3.6     | document   | drop    |
 | `extensions-ignore`   | 3.9     | consumer   |         |
 | `plain-text`          | 3.10    | producer   |         |
+| `text-chars`          | 3.10    | document   | warn    |
+| `home-redirect`       | 4.1     | consumer   |         |
 | `find-order`          | 4.1     | consumer   |         |
 | `home-link-recheck`   | 4.1     | consumer   |         |
 | `poll-given-url`      | 4.2     | consumer   |         |
@@ -460,7 +534,10 @@ checked through the instants a time resolves to.
 | `ssrf`                | 5.2     | consumer   |         |
 | `display-text`        | 5.3     | consumer   |         |
 | `csv-escape`          | 5.3     | consumer   |         |
+| `display-controls`    | 5.3     | consumer   |         |
+| `display-isolate`     | 5.3     | consumer   |         |
 | `no-attendee-data`    | 6       | producer   |         |
 | `khateeb-consent`     | 6       | producer   |         |
 | `fetch-from-server`   | 6       | consumer   |         |
+| `read-older`          | 7       | consumer   |         |
 | `oldest-version`      | 7       | producer   |         |

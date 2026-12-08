@@ -1,4 +1,4 @@
-"""openiqamah validate <file | https URL> [--now <RFC 3339 time>] [--json]"""
+"""openiqamah validate <file | https URL> [--now <RFC 3339 time>] [--draft] [--json]"""
 
 from __future__ import annotations
 
@@ -12,12 +12,13 @@ from ._check import CheckResult, Problem, check_feed
 from ._schedule import oldest_version
 from .fetch import FetchError, fetch_feed
 
-USAGE = """Usage: openiqamah validate <file | https URL> [--now <time>] [--json]
+USAGE = """Usage: openiqamah validate <file | https URL> [--now <time>] [--draft] [--json]
 
 Checks an Open Iqamah feed as SPEC section 4.3 says. Exit status: 0 when the feed can be used as it is,
 1 when it is rejected or items are dropped, 2 for a usage error or a failed fetch.
 
   --now <time>  The current time (RFC 3339), to check the dates the feed covers. Default: now.
+  --draft       Also read the draft of the next version, which may change until it is released.
   --json        Print the result as JSON."""
 
 
@@ -37,10 +38,13 @@ def main(args: list[str] | None = None) -> int:
         return 2
     now = datetime.now(timezone.utc)
     as_json = False
+    draft = False
     i = 0
     while i < len(rest):
         if rest[i] == "--json":
             as_json = True
+        elif rest[i] == "--draft":
+            draft = True
         elif rest[i] == "--now" and i + 1 < len(rest) and _time(rest[i + 1]):
             now = _time(rest[i + 1])  # type: ignore[assignment]
             i += 1
@@ -63,7 +67,7 @@ def main(args: list[str] | None = None) -> int:
     except OSError as e:
         print(f"{target}: {e.strerror or e}", file=sys.stderr)
         return 2
-    result = check_feed(data, now=now)
+    result = check_feed(data, now=now, draft=draft)
     return _report(target, result, as_json, oldest_version(data) if result.accepted else None)
 
 

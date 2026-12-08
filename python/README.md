@@ -52,6 +52,11 @@ version's schema, names an unknown time zone or a date that doesn't exist, or li
 an iqamah before its adhan, Jumu'ah on a day that isn't a Friday, and a Friday that is both cancelled and scheduled.
 It never raises for a bad document.
 
+It reads every released version. In a document of 0.1 or 0.2, which allow them, it warns about control characters,
+line breaks and bidirectional formatting characters in text (rule `text-chars`), and removes them from `feed`, so
+that its strings are safe to show (SPEC §5.3). `plain_text` does the same to any string. The draft of the next version
+(0.3) is read only with `draft=True`, or `--draft` on the command line: it may change until it is released.
+
 Times resolve to instants with the spec's rule for clock changes: a time that doesn't exist moves later by the gap,
 and one that happens twice is the first (`resolve_time`, which is `zoneinfo` with `fold=0`). A time from `24:00` is
 on the next date. `masjid.timezone` is checked against the IANA release in `TZDB_VERSION`.

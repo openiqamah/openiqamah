@@ -1,6 +1,6 @@
 // The feed validator page. The feed is checked here, in the browser, with the reference implementation.
 
-import { checkFeed, MAX_BYTES } from '/lib/openiqamah/index.js';
+import { checkFeed, DRAFTS, MAX_BYTES } from '/lib/openiqamah/index.js';
 import { renderReport } from '/assets/report.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,8 @@ function check() {
   try {
     const now = asOf();
     const input = source.bytes ?? source.text;
-    renderReport($('report'), checkFeed(input, { now }), input, now, source.http);
+    // The draft of the next version is read too, so that it can be tried out; the report says it isn't released.
+    renderReport($('report'), checkFeed(input, { now, draft: true }), input, now, source.http, Object.keys(DRAFTS));
     say(`Checked ${source.label}.`);
   } catch (e) {
     $('report').replaceChildren();

@@ -79,6 +79,8 @@ node test/site.mjs https://<preview>.openiqamah.pages.dev
   may change at any time until it's released.
 - **Never add a draft to `site/schema/`.** Everything there is published at its permanent URL, and once its line is
   in `SHA256SUMS` CI won't let it change.
+- The libraries read the draft only when asked to (`draft: true`, `draft=True`, `--draft`), so that a library
+  release never reads a version that may still change. The conformance suite and the validator page read it.
 - Every requirement (MUST, SHOULD) gets a rule ID in brackets, such as [`days-order`], and a row in SPEC Appendix A.
   A rule that can be checked on a document needs at least one case in [`conformance/`](conformance).
   `node conformance/lint.mjs` checks both.
@@ -102,7 +104,9 @@ request:
 
 5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`,
    `README.md` and `site/index.html`, and `CHANGELOG.md`.
-6. Point the libraries at the released schema: regenerate `js/src/generated` and `site/lib`, and copy the schema to
+6. Point the libraries at the released schema: move the version from `DRAFTS` to `SCHEMAS` in `js/src/check.ts`
+   and `python/src/openiqamah/_check.py`, change its path to `site/schema/` in `js/scripts/generate.mjs` and
+   `conformance/lint.mjs`, regenerate `js/src/generated` and `site/lib`, and copy the schema to
    `python/src/openiqamah/data/schema-<version>.json`.
 
 After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the

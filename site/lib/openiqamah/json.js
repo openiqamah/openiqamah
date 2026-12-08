@@ -1,6 +1,6 @@
-// Reads a document as SPEC §3.1 requires: UTF-8 without a byte order mark (json-utf8), and I-JSON, RFC 7493
-// (json-ijson). JSON.parse can't be used: it lets the last of two members with the same name win, and accepts
-// unpaired surrogates, where other parsers differ.
+// Reads a document as SPEC §3.1 requires: UTF-8 without a byte order mark (json-utf8), and I-JSON, RFC 7493, as
+// §3.1 makes it exact (json-ijson). JSON.parse can't be used: it lets the last of two members with the same name win,
+// and accepts unpaired surrogates and noncharacters, where other parsers differ.
 export class JsonError extends Error {
     rule;
     constructor(rule, message) {
@@ -21,9 +21,16 @@ export function decodeUtf8(bytes) {
         throw new JsonError('json-utf8', 'The document is not valid UTF-8.');
     }
 }
-const MAX_DEPTH = 128;
+/** How deep arrays and objects may nest: the top-level object is at depth 1 (SPEC §3.1). */
+export const MAX_DEPTH = 64;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
-/** Parses I-JSON: JSON with unique member names, no unpaired surrogates, and numbers a double can hold. */
+/** U+FDD0 to U+FDEF, and the last two code points of every plane: I-JSON allows none of them (RFC 7493 §2.1). */
+const isNoncharacter = (code) => (code >= 0xfdd0 && code <= 0xfdef) || (code & 0xfffe) === 0xfffe;
+const pair = (high, low) => ((high - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
+/**
+ * Parses I-JSON as SPEC §3.1 makes it exact: unique member names, no unpaired surrogates or noncharacters, finite
+ * numbers, and at most MAX_DEPTH levels of arrays and objects.
+ */
 export function parseIJson(text) {
     let i = 0;
     const fail = (message) => {
@@ -75,10 +82,15 @@ export function parseIJson(text) {
                         const low = hex4();
                         if (low < 0xdc00 || low > 0xdfff)
                             fail('Unpaired surrogate');
+                        if (isNoncharacter(pair(unit, low)))
+                            fail('Noncharacter in a string');
                         out += String.fromCharCode(unit, low);
                     }
                     else if (unit >= 0xdc00 && unit <= 0xdfff) {
                         fail('Unpaired surrogate');
+                    }
+                    else if (isNoncharacter(unit)) {
+                        fail('Noncharacter in a string');
                     }
                     else {
                         out += String.fromCharCode(unit);
@@ -93,12 +105,16 @@ export function parseIJson(text) {
                 const next = text.charCodeAt(i + 1);
                 if (!(next >= 0xdc00 && next <= 0xdfff))
                     fail('Unpaired surrogate');
+                if (isNoncharacter(pair(c, next)))
+                    fail('Noncharacter in a string');
                 out += text.slice(i, i + 2);
                 i += 2;
                 continue;
             }
             if (c >= 0xdc00 && c <= 0xdfff)
                 fail('Unpaired surrogate');
+            if (isNoncharacter(c))
+                fail('Noncharacter in a string');
             out += text[i];
             i++;
         }
@@ -114,11 +130,12 @@ export function parseIJson(text) {
             fail('Number too large');
         return n;
     };
+    // depth: how many arrays and objects enclose the value.
     const value = (depth) => {
-        if (depth > MAX_DEPTH)
-            fail('Nested too deeply');
         space();
         const c = text[i];
+        if ((c === '{' || c === '[') && depth >= MAX_DEPTH)
+            fail(`Nested more than ${MAX_DEPTH} deep`);
         if (c === '{') {
             i++;
             const object = {};

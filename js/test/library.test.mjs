@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   checkFeed, congregationsOn, decodeUtf8, isRealDate, jumuahOn, JsonError, minutes, nextCongregation, oldestVersion,
-  parseIJson, resolveTime,
+  parseIJson, plainText, resolveTime,
 } from '../dist/index.js';
 
 const iso = (d) => d.toISOString().replace('.000Z', 'Z');
@@ -147,6 +147,38 @@ test('the cleaned feed leaves out dropped items, and the input is not changed', 
   assert.equal(result.feed.days[0].dhuhr.additional, undefined);
   assert.deepEqual(result.dropped.map((p) => p.path), ['/days/0/fajr', '/days/0/dhuhr/additional/0']);
   assert.equal(JSON.parse(text).days[0].fajr.iqamah, '05:30');
+});
+
+test('plainText makes a string one line, without controls or bidirectional formatting', () => {
+  assert.equal(plainText('Eid prayer:\r\n7:00\tand 8:30'), 'Eid prayer: 7:00 and 8:30');
+  assert.equal(plainText('Masjid \u202eRoon-la\u202c'), 'Masjid Roon-la');
+  assert.equal(plainText('a\u2028b\u0085c\u0000d\u2066e\u2069'), 'a b cde');
+  // Direction marks and joiners stay: Arabic and Urdu text needs them.
+  assert.equal(plainText('\u0645\u0633\u062c\u062f\u200f \u061c12:30\u200e \u0646\u0645\u0627\u0632\u200c'), '\u0645\u0633\u062c\u062f\u200f \u061c12:30\u200e \u0646\u0645\u0627\u0632\u200c');
+});
+
+test('text a 0.2 feed allows is warned about and cleaned in the feed, but not in extensions', () => {
+  const text = JSON.stringify({ ...JSON.parse(feed()), masjid: { name: 'Masjid \u202eX', timezone: 'America/New_York' }, 'x-sign': 'a\nb' });
+  const result = checkFeed(text);
+  assert.equal(result.accepted, true);
+  assert.deepEqual(result.warnings.map((p) => [p.rule, p.path]), [['text-chars', '/masjid/name']]);
+  assert.equal(result.feed.masjid.name, 'Masjid X');
+  assert.equal(result.feed['x-sign'], 'a\nb');
+});
+
+test('the draft version is read only when asked for', () => {
+  const draft = feed().replace('"openiqamah":"0.2"', '"openiqamah":"0.3"');
+  assert.match(checkFeed(draft).rejected.message, /draft/);
+  assert.equal(checkFeed(draft, { draft: true }).accepted, true);
+  assert.equal(oldestVersion(draft), '0.2'); // never the draft
+});
+
+test('a version named like a property of every object is unknown', () => {
+  for (const version of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const result = checkFeed(feed().replace('"openiqamah":"0.2"', JSON.stringify({ openiqamah: version }).slice(1, -1)));
+    assert.equal(result.accepted, false, version);
+    assert.equal(result.rejected.rule, 'schema-valid', version);
+  }
 });
 
 test('a string with a byte order mark, or over 1 MiB, is rejected', () => {

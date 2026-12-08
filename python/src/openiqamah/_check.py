@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib import resources
@@ -20,9 +21,29 @@ FRIDAY = 5
 NOON = 12 * 60
 
 _data = resources.files("openiqamah") / "data"
-SCHEMAS: dict[str, Schema] = {
-    version: Schema(json.loads((_data / f"schema-{version}.json").read_text("utf-8"))) for version in ("0.1", "0.2")
-}
+
+
+def _schema(version: str) -> Schema:
+    return Schema(json.loads((_data / f"schema-{version}.json").read_text("utf-8")))
+
+
+SCHEMAS: dict[str, Schema] = {version: _schema(version) for version in ("0.1", "0.2")}
+"""The schema of each released version. A consumer reads them all (rule read-older)."""
+DRAFTS: dict[str, Schema] = {"0.3": _schema("0.3")}
+"""The schema of the next version's draft, read only with `draft=True`. It may change until it is released."""
+
+# The characters SPEC 3.10 forbids in text (rule text-chars): controls, line breaks and bidirectional formatting.
+_UNSAFE_TEXT = re.compile("[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+_BREAKS = re.compile("[\t\n\v\f\r\u0085\u2028\u2029]+")
+_UNSAFE_OTHERS = re.compile("[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain_text(text: str) -> str:
+    """
+    A string as it may be shown (rule display-controls): each run of tabs and line breaks becomes one space, and the
+    other characters that SPEC 3.10 forbids are removed. Documents of 0.1 and 0.2 can have them.
+    """
+    return _UNSAFE_OTHERS.sub("", _BREAKS.sub(" ", text))
 TIMEZONES: frozenset[str] = frozenset((_data / "timezones.txt").read_text("utf-8").split())
 
 
@@ -76,10 +97,11 @@ def _read(document: bytes | str) -> Any:
         _reject(e.rule, "", str(e))
 
 
-def check_feed(document: bytes | str, now: datetime | str | None = None) -> CheckResult:
+def check_feed(document: bytes | str, now: datetime | str | None = None, *, draft: bool = False) -> CheckResult:
     """
     Checks a document: bytes as fetched, or a string. Never raises for a bad document: see `rejected`.
-    Given `now`, the dates the feed covers are checked too (rules feed-ended and days-coverage).
+    Given `now`, the dates the feed covers are checked too (rules feed-ended and days-coverage). With `draft`, documents
+    of the draft version (DRAFTS) are read too, to test them: don't publish a feed that needs it.
     """
     result = CheckResult()
     try:
@@ -87,8 +109,12 @@ def check_feed(document: bytes | str, now: datetime | str | None = None) -> Chec
         version = doc.get("openiqamah") if isinstance(doc, dict) else None
         if isinstance(version, str):
             result.version = version
-        schema = SCHEMAS.get(version) if isinstance(version, str) else None
+        schema = None
+        if isinstance(version, str):
+            schema = SCHEMAS.get(version) or (DRAFTS.get(version) if draft else None)
         if schema is None:
+            if isinstance(version, str) and version in DRAFTS:
+                _reject("schema-valid", "/openiqamah", f"{version} is a draft, not released: it may still change.")
             _reject("schema-valid", "/openiqamah", f"No schema for version {json.dumps(version)}.")
         else:
             errors = schema.errors(doc)
@@ -99,6 +125,7 @@ def check_feed(document: bytes | str, now: datetime | str | None = None) -> Chec
         _check_whole(doc)
         feed = copy.deepcopy(doc)
         _check_items(feed, result)
+        _check_text(feed, result)
         if now is not None:
             _check_coverage(feed, _instant(now), result)
         result.accepted = True
@@ -199,6 +226,34 @@ def _check_items(feed: dict[str, Any], result: CheckResult) -> None:
     feed["jumuah"] = [j for k, j in enumerate(feed["jumuah"]) if k not in gone]
     if not feed["jumuah"]:
         del feed["jumuah"]
+
+
+def _check_text(feed: dict[str, Any], result: CheckResult) -> None:
+    """
+    Warns about each string with a character SPEC 3.10 forbids (text-chars), and makes it safe to show
+    (display-controls). The schema of 0.3 and later rejects them; older versions allow them. Extensions (x- fields)
+    are left as they are: their consumers decide.
+    """
+
+    def visit(node: Any, path: str) -> Any:
+        if isinstance(node, str):
+            if not _UNSAFE_TEXT.search(node):
+                return node
+            result.warnings.append(Problem(
+                "text-chars", path,
+                "A control character, line break or bidirectional formatting character: removed before it is shown.",
+            ))
+            return plain_text(node)
+        if isinstance(node, list):
+            for i, item in enumerate(node):
+                node[i] = visit(item, f"{path}/{i}")
+        elif isinstance(node, dict):
+            for name in node:
+                if not name.startswith("x-"):
+                    node[name] = visit(node[name], f"{path}/{name.replace('~', '~0').replace('/', '~1')}")
+        return node
+
+    visit(feed, "")
 
 
 def _check_coverage(feed: dict[str, Any], now: datetime, result: CheckResult) -> None:

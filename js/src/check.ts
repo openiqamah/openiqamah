@@ -3,6 +3,7 @@
 import { JsonError, decodeUtf8, parseIJson } from './json.js';
 import { validate as validate01 } from './generated/schema-0.1.js';
 import { validate as validate02 } from './generated/schema-0.2.js';
+import { validate as validate03 } from './generated/schema-0.3.js';
 import { TIMEZONES } from './generated/timezones.js';
 import { addDays, dateIn, isRealDate, minutes, weekday } from './time.js';
 import { PRAYERS } from './types.js';
@@ -11,13 +12,33 @@ import type { CheckResult, Feed, Prayer, Problem, SchemaValidator } from './type
 /** The largest document allowed, in bytes (rule size-limit). */
 export const MAX_BYTES = 1_048_576;
 
-/** The schema of each version this library reads. */
+/** The schema of each released version. A consumer reads them all (rule read-older). */
 export const SCHEMAS: Readonly<Record<string, SchemaValidator>> = { '0.1': validate01, '0.2': validate02 };
+
+/** The schema of the next version's draft, read only with `draft: true`. It may change until it is released. */
+export const DRAFTS: Readonly<Record<string, SchemaValidator>> = { '0.3': validate03 };
 
 export interface CheckOptions {
   /** The current time. Given, the feed's coverage is checked too (rules feed-ended and days-coverage). */
   now?: Date | string;
+  /** Also read documents of the draft version (DRAFTS), to test them. Don't publish a feed that needs this. */
+  draft?: boolean;
 }
+
+/** The characters SPEC §3.10 forbids in text (rule text-chars): controls, line breaks and bidirectional formatting. */
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;
+const UNSAFE_OTHERS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A string as it may be shown (rule display-controls): each run of tabs and line breaks becomes one space, and the
+ * other characters that SPEC §3.10 forbids are removed. Documents of 0.1 and 0.2 can have them.
+ */
+export function plainText(text: string): string {
+  return text.replace(BREAKS, ' ').replace(UNSAFE_OTHERS, '');
+}
+
+const own = (map: Readonly<Record<string, SchemaValidator>>, key: string) => (Object.hasOwn(map, key) ? map[key] : undefined);
 
 const FRIDAY = 5;
 const NOON = 12 * 60;
@@ -51,8 +72,14 @@ export function checkFeed(input: Uint8Array | string, options: CheckOptions = {}
     const document = readDocument(input);
     const version = (document as { openiqamah?: unknown } | null)?.openiqamah;
     if (typeof version === 'string') result.version = version;
-    const validate = typeof version === 'string' ? SCHEMAS[version] : undefined;
-    if (!validate) reject('schema-valid', '/openiqamah', `No schema for version ${JSON.stringify(version)}.`);
+    // Object.hasOwn: a version such as "constructor" must not find a property of every object.
+    const validate = typeof version !== 'string' ? undefined : own(SCHEMAS, version) ?? (options.draft ? own(DRAFTS, version) : undefined);
+    if (!validate) {
+      const draft = typeof version === 'string' && own(DRAFTS, version) !== undefined;
+      reject('schema-valid', '/openiqamah', draft
+        ? `${version} is a draft, not released: it may still change.`
+        : `No schema for version ${JSON.stringify(version)}.`);
+    }
     else if (!validate(document)) {
       result.schemaErrors = (validate.errors ?? []).map((e) => ({
         rule: 'schema-valid',
@@ -64,6 +91,7 @@ export function checkFeed(input: Uint8Array | string, options: CheckOptions = {}
     checkWhole(document as Feed);
     const feed = structuredClone(document) as Feed;
     checkItems(feed, result);
+    checkText(feed, result);
     if (options.now !== undefined) checkCoverage(feed, new Date(options.now), result);
     result.accepted = true;
     result.feed = feed;
@@ -161,6 +189,32 @@ function checkItems(feed: Feed, result: CheckResult): void {
   }
   feed.jumuah = feed.jumuah.filter((_, k) => !gone.has(k));
   if (!feed.jumuah.length) delete feed.jumuah;
+}
+
+// Warns about each string with a character SPEC §3.10 forbids (text-chars), and makes it safe to show
+// (display-controls). The schema of 0.3 and later rejects them; older versions allow them. Extensions (x- fields) are
+// left as they are: their consumers decide.
+function checkText(feed: Feed, result: CheckResult): void {
+  const visit = (node: unknown, path: string): unknown => {
+    if (typeof node === 'string') {
+      if (!UNSAFE_TEXT.test(node)) return node;
+      result.warnings.push({
+        rule: 'text-chars',
+        path,
+        message: 'A control character, line break or bidirectional formatting character: removed before it is shown.',
+      });
+      return plainText(node);
+    }
+    if (Array.isArray(node)) node.forEach((item, i) => (node[i] = visit(item, `${path}/${i}`)));
+    else if (node !== null && typeof node === 'object') {
+      const object = node as Record<string, unknown>;
+      for (const name of Object.keys(object)) {
+        if (!name.startsWith('x-')) object[name] = visit(object[name], `${path}/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`);
+      }
+    }
+    return node;
+  };
+  visit(feed, '');
 }
 
 function checkCoverage(feed: Feed, now: Date, result: CheckResult): void {

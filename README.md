@@ -11,7 +11,7 @@ one place to publish them, and every app one way to read them, whichever vendor 
 **Status:** 0.2, released 2026-12-08. Released versions never change; expect new versions before 1.0, each at
 its own permanent URL ([versioning](SPEC.md#7-versioning)). The 0.2 text is at
 [tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md), and 0.1's at
-[tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
+[tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md). [SPEC.md](SPEC.md) here is the draft of 0.3.
 
 ## For a masjid's website volunteer
 

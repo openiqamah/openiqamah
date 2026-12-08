@@ -37,8 +37,9 @@ For each case in `manifest.json`:
 `rule` names the rule the case is about, from SPEC Appendix A. For a `reject` case, it is the rule that rejects the
 document. A rule that rejects at an earlier step (SPEC §4.3) wins.
 
-A conforming implementation also accepts every 0.1 case that isn't `reject` with its `openiqamah` changed to `"0.2"`:
-0.2 reads every 0.1 feed.
+A conforming implementation reads every earlier version (SPEC §7, `read-older`), with the checks of SPEC §7.1. Each
+case that isn't `reject` also has the same outcome with its `openiqamah` changed to any later version, except the
+`text-chars` cases: 0.3 forbids the text they warn about.
 
 ## Traps the cases catch
 
@@ -51,7 +52,12 @@ A conforming implementation also accepts every 0.1 case that isn't `reject` with
   `jsonschema` package uses `re.search`, and accepts this case unless patterns are anchored with `\Z`.
 - **Time zone names.** `0.2/timezone-link`: `US/Eastern` is a real name (a link), but Debian and Ubuntu leave links
   out of their time zone data unless `tzdata-legacy` is installed. In Python, depend on the `tzdata` package.
-- **JSON parsers.** `0.2/duplicate-key` and `0.2/lone-surrogate`: most parsers accept both silently.
+- **JSON parsers.** `0.2/duplicate-key`, `0.2/lone-surrogate` and `0.2/noncharacter`: most parsers accept all three
+  silently. `0.3/nested-64` and `0.3/nested-65`: parsers limit nesting at different depths, or not at all.
+- **Earlier versions.** `0.1/date-february-30`, `0.1/timezone-case` and `0.1/duplicate-key`: 0.1's text allows them,
+  but the checks reach back (SPEC §7.1).
+- **Text.** `0.3/text-bidi-override`: a right-to-left override can make a name read as another. `0.3/text-marks`:
+  the direction marks Arabic and Urdu text needs are allowed.
 
 ## Adding a case
 

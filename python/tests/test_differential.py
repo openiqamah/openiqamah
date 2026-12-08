@@ -26,7 +26,7 @@ let input = '';
 for await (const chunk of process.stdin) input += chunk;
 const out = JSON.parse(input).map(({ bytes, now }) => {
   const data = Buffer.from(bytes, 'base64');
-  const r = checkFeed(data, now ? { now } : {});
+  const r = checkFeed(data, { ...(now ? { now } : {}), draft: true });
   return { ...summary(r), oldest: oldestVersion(data) ?? null };
 });
 function summary(r) {
@@ -44,7 +44,7 @@ process.stdout.write(JSON.stringify(out));
 
 
 def python_summary(data: bytes, now: str | None) -> dict:
-    r = check_feed(data, now=now)
+    r = check_feed(data, now=now, draft=True)
     p = lambda x: [x.rule, x.path]  # noqa: E731
     return {
         "accepted": r.accepted, "version": r.version,
@@ -67,7 +67,10 @@ def variations(doc: dict, rng: random.Random, count: int) -> list[bytes]:
         lambda d: d["days"][0].update(date=rng.choice(["2026-02-29", "2028-02-29", "2026-13-01", "0000-01-01", "2026-1-01"])),
         lambda d: d["masjid"].update(timezone=rng.choice(["America/New_York", "US/Eastern", "Asia/Calcutta", "Mars/Olympus", "UTC", "Etc/GMT+5"])),
         lambda d: d["masjid"].update(name=rng.choice(["", " ", "x" * 201, "Masjid\u0000", 7])),
-        lambda d: d["masjid"].update(website=rng.choice(["https://example.org", "http://example.org", "example.org", "https://"])),
+        lambda d: d["masjid"].update(website=rng.choice(["https://example.org", "http://example.org", "example.org", "https://", "https://a b.org"])),
+        lambda d: d["masjid"].update(name=rng.choice(["Masjid \u202eAl", "Masjid \u2066x\u2069", "Masjid\nNoor", "\u0645\u0633\u062c\u062f\u200f", "Masjid\u0085"])),
+        lambda d: d["days"][0].update(note=rng.choice(["a\u2028b", "a\tb", "a\r\n\r\nb", "\ufdd0", "\U0010ffff", "\U0001f54c"])),
+        lambda d: d.update({"x-note": rng.choice(["a\nb", "\ufffe"])}),
         lambda d: d.update(jumuah=[{"khutbah": rng.choice(["13:15", None, "25:00"]), "date": rng.choice(["2026-03-06", "2026-03-07"])}]),
         lambda d: d.update(jumuah=[{"khutbah": None, "date": "2026-03-06"}, {"khutbah": "13:00", "date": "2026-03-06"}]),
         lambda d: d.update(jumuah=[{"khutbah": "13:00", "iqamah": rng.choice(["13:30", "12:00"])}]),
@@ -75,7 +78,7 @@ def variations(doc: dict, rng: random.Random, count: int) -> list[bytes]:
         lambda d: d.update(updatedAt=rng.choice(["2026-03-01T10:00:00Z", "2026-03-01T10:00:00+05:30", "2026-03-01 10:00", "2026-03-01T10:00:00.123Z"])),
         lambda d: d.update(extra=1),
         lambda d: d["masjid"].update(extra=True),
-        lambda d: d.update(openiqamah=rng.choice(["0.1", "0.2", "0.3", "1.0", 0.2])),
+        lambda d: d.update(openiqamah=rng.choice(["0.1", "0.2", "0.3", "1.0", 0.2, "constructor", "toString", "__proto__"])),
         lambda d: d.pop(rng.choice(["masjid", "days", "openiqamah"])),
         lambda d: d["days"][0].update(asr={"adhan": "15:00", "iqamah": "14:59"}),
         lambda d: d["days"][0].update(asr={"adhan": "15:00", "iqamah": "15:00", "note": "n" * rng.choice([1, 280, 281, 1000])}),

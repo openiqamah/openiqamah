@@ -2,6 +2,30 @@
 
 Versions of the format. Each released version's schema stays at its URL, unchanged ([SPEC §7](SPEC.md#7-versioning)).
 
+## Unreleased: 0.3 (draft)
+
+Fixes to how 0.2 is specified. Every document a consumer accepts as 0.1 or 0.2 is valid as 0.3, with the same
+meaning, once it declares `"0.3"`, unless a string has a character that 0.3 forbids or `masjid.website` has a space.
+
+### Format
+
+- Text is one line of plain text: no control characters, line breaks, or bidirectional embeddings, overrides and
+  isolates. The schema checks every string it defines. Direction marks (U+200E, U+200F, U+061C) are allowed.
+- `masjid.website` can't contain spaces or those characters.
+- I-JSON is made exact: noncharacters are not allowed, numbers must be finite as doubles, and arrays and objects nest
+  at most 64 deep. Implementations that read RFC 7493 differently could otherwise disagree about one feed.
+
+### Consumers
+
+- Consumers must read every earlier version, so that a producer can declare the oldest version its feed is valid in.
+- The checks that 0.2 added (a byte order mark, I-JSON, a time zone's exact spelling, a date that exists) apply to
+  documents of 0.1 as well, and the text now says so (§7.1). 0.2 claimed that every I-JSON 0.1 feed was valid 0.2,
+  which these checks made untrue. From 1.0, no check reaches back to an earlier version.
+- A home page that redirects: the feed link is read from the final response only, and the feed speaks for the host
+  the consumer started from.
+- Before showing text from any version, consumers remove the characters 0.3 forbids, and should isolate each string
+  from the text around it. Documents of 0.1 and 0.2 can contain them, and a validator warns about them.
+
 ## 0.2, released 2026-12-08
 
 Every 0.1 feed that is I-JSON is a valid 0.2 feed, with the same meaning, once it declares `"0.2"`.

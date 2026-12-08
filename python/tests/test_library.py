@@ -13,7 +13,7 @@ import openiqamah
 
 from openiqamah import (
     JsonError, check_feed, congregations_on, decode_utf8, is_real_date, jumuah_on, minutes, next_congregation,
-    oldest_version, parse_ijson, resolve_time,
+    oldest_version, parse_ijson, plain_text, resolve_time,
 )
 from openiqamah._schema import Schema
 
@@ -182,6 +182,30 @@ class Schedule(unittest.TestCase):
         self.assertEqual(check_feed("[]").rejected.rule, "schema-valid")  # type: ignore[union-attr]
         self.assertEqual(check_feed("null").rejected.rule, "schema-valid")  # type: ignore[union-attr]
 
+    def test_plain_text(self) -> None:
+        self.assertEqual(plain_text("Eid prayer:\r\n7:00\tand 8:30"), "Eid prayer: 7:00 and 8:30")
+        self.assertEqual(plain_text("Masjid \u202eRoon-la\u202c"), "Masjid Roon-la")
+        self.assertEqual(plain_text("a\u2028b\u0085c\u0000d\u2066e\u2069"), "a b cde")
+        # Direction marks and joiners stay: Arabic and Urdu text needs them.
+        kept = "\u0645\u0633\u062c\u062f\u200f \u061c12:30\u200e \u0646\u0645\u0627\u0632\u200c"
+        self.assertEqual(plain_text(kept), kept)
+
+    def test_text_a_02_feed_allows_is_warned_about_and_cleaned(self) -> None:
+        doc = json.loads(feed())
+        doc["masjid"]["name"] = "Masjid \u202eX"
+        doc["x-sign"] = "a\nb"
+        result = check_feed(json.dumps(doc))
+        assert result.feed is not None
+        self.assertEqual([(p.rule, p.path) for p in result.warnings], [("text-chars", "/masjid/name")])
+        self.assertEqual(result.feed["masjid"]["name"], "Masjid X")
+        self.assertEqual(result.feed["x-sign"], "a\nb")
+
+    def test_the_draft_is_read_only_when_asked_for(self) -> None:
+        draft = json.dumps({**json.loads(feed()), "openiqamah": "0.3"})
+        self.assertIn("draft", check_feed(draft).rejected.message)  # type: ignore[union-attr]
+        self.assertTrue(check_feed(draft, draft=True).accepted)
+        self.assertEqual(oldest_version(draft), "0.2")  # never the draft
+
     def test_now_must_have_an_offset(self) -> None:
         with self.assertRaises(ValueError):
             check_feed(feed(), now=datetime(2026, 12, 10))
@@ -200,7 +224,8 @@ class Package(unittest.TestCase):
         released = lambda v: REPO / "site" / "schema" / f"{v}.json"  # noqa: E731
         sources = {
             data / "schema-0.1.json": released("0.1"),
-            data / "schema-0.2.json": released("0.2") if released("0.2").exists() else REPO / "site" / "draft" / "0.2.json",
+            data / "schema-0.2.json": released("0.2"),
+            data / "schema-0.3.json": released("0.3") if released("0.3").exists() else REPO / "site" / "draft" / "0.3.json",
             data / "timezones.txt": REPO / "conformance" / "timezones.txt",
             PYTHON / "LICENSE": REPO / "LICENSE",
         }

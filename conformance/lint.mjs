@@ -31,8 +31,9 @@ const manifest = readJson(join(here, 'manifest.json'));
 const validManifest = ajv.compile(readJson(join(here, 'manifest.schema.json')));
 if (!validManifest(manifest)) fail(`manifest.json: ${ajv.errorsText(validManifest.errors)}`);
 
-// The schema of each version.
-const schemas = { '0.1': 'site/schema/0.1.json', '0.2': 'site/schema/0.2.json' };
+// The schema of each version, oldest first: the released ones, then the draft.
+const schemas = { '0.1': 'site/schema/0.1.json', '0.2': 'site/schema/0.2.json', '0.3': 'site/draft/0.3.json' };
+const versions = Object.keys(schemas);
 const validators = Object.fromEntries(
   Object.entries(schemas).map(([version, path]) => [version, ajv.compile(readJson(join(root, path)))]),
 );
@@ -78,9 +79,14 @@ for (const c of manifest.cases ?? []) {
   for (const path of [...(c.drop ?? []), ...Object.keys(c.instants ?? {})]) {
     if (pointer(doc, path) === undefined) fail(`${where}: ${path} is not in the document`);
   }
-  // 0.2 reads every 0.1 feed: the same document, declaring 0.2, is valid against the 0.2 schema.
-  if (c.version === '0.1' && c.outcome !== 'reject' && !validators['0.2']({ ...doc, openiqamah: '0.2' })) {
-    fail(`${where}: as 0.2, the 0.2 schema rejects it: ${ajv.errorsText(validators['0.2'].errors)}`);
+  // Each version reads every earlier version's feed (SPEC 7): the same document, declaring a later version, is valid
+  // against that version's schema. Text that 0.3 forbids (text-chars) is the one exception.
+  if (c.outcome !== 'reject' && c.rule !== 'text-chars') {
+    for (const later of versions.slice(versions.indexOf(c.version) + 1)) {
+      if (!validators[later]({ ...doc, openiqamah: later })) {
+        fail(`${where}: as ${later}, the ${later} schema rejects it: ${ajv.errorsText(validators[later].errors)}`);
+      }
+    }
   }
 }
 

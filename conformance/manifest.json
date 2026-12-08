@@ -62,6 +62,30 @@
       "description": "02:30 does not exist on 2026-03-08 in New York (clocks go from 02:00 to 03:00): it is 03:30 EDT. The rule applies to 0.1 feeds too."
     },
     {
+      "id": "0.1/date-february-30",
+      "file": "cases/0.1/date-february-30.json",
+      "version": "0.1",
+      "rule": "date-exists",
+      "outcome": "reject",
+      "description": "A 0.1 feed with a date that doesn't exist. 0.1's schema accepts it, but the check applies to every version (SPEC 7.1)."
+    },
+    {
+      "id": "0.1/timezone-case",
+      "file": "cases/0.1/timezone-case.json",
+      "version": "0.1",
+      "rule": "timezone-known",
+      "outcome": "reject",
+      "description": "A 0.1 feed with its time zone in lowercase. The exact spelling is required in every version (SPEC 7.1)."
+    },
+    {
+      "id": "0.1/duplicate-key",
+      "file": "cases/0.1/duplicate-key.json",
+      "version": "0.1",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A 0.1 feed with a repeated member name. I-JSON is required in every version (SPEC 7.1)."
+    },
+    {
       "id": "0.2/minimal",
       "file": "cases/0.2/minimal.json",
       "version": "0.2",
@@ -423,6 +447,118 @@
       "rule": "late-times-written",
       "outcome": "warn",
       "description": "An additional Isha at 00:30, at the start of the date."
+    },
+    {
+      "id": "0.2/text-controls",
+      "file": "cases/0.2/text-controls.json",
+      "version": "0.2",
+      "rule": "text-chars",
+      "outcome": "warn",
+      "description": "0.2 allows a right-to-left override in the name and a line break in a note. A consumer warns, and removes them before showing the text."
+    },
+    {
+      "id": "0.2/noncharacter",
+      "file": "cases/0.2/noncharacter.json",
+      "version": "0.2",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "An escaped noncharacter, U+FFFF. I-JSON forbids noncharacters; most parsers accept them."
+    },
+    {
+      "id": "0.3/minimal",
+      "file": "cases/0.3/minimal.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "The smallest useful feed, as 0.3."
+    },
+    {
+      "id": "0.3/text-marks",
+      "file": "cases/0.3/text-marks.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "Arabic and Urdu text with the direction marks U+200F, U+200E and U+061C, and a zero-width non-joiner. All are allowed."
+    },
+    {
+      "id": "0.3/text-bidi-override",
+      "file": "cases/0.3/text-bidi-override.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A right-to-left override (U+202E) in the name: it could make the name display as another masjid's."
+    },
+    {
+      "id": "0.3/text-isolate",
+      "file": "cases/0.3/text-isolate.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "Bidirectional isolates (U+2067, U+2069) in a note."
+    },
+    {
+      "id": "0.3/text-line-break",
+      "file": "cases/0.3/text-line-break.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A line break in a note. Every string is one line."
+    },
+    {
+      "id": "0.3/text-control",
+      "file": "cases/0.3/text-control.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A NUL character in the name. JSON allows it escaped."
+    },
+    {
+      "id": "0.3/text-in-extension",
+      "file": "cases/0.3/text-in-extension.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "accept",
+      "description": "A line break in an extension field. Text rules cover the fields the schema defines; a consumer that uses an extension decides."
+    },
+    {
+      "id": "0.3/website-space",
+      "file": "cases/0.3/website-space.json",
+      "version": "0.3",
+      "rule": "schema-valid",
+      "outcome": "reject",
+      "description": "A space in masjid.website."
+    },
+    {
+      "id": "0.3/noncharacter",
+      "file": "cases/0.3/noncharacter.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A noncharacter, U+FDD0, written as UTF-8 rather than escaped."
+    },
+    {
+      "id": "0.3/nested-64",
+      "file": "cases/0.3/nested-64.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "accept",
+      "description": "Arrays nested 64 deep, counting the top-level object: the most allowed."
+    },
+    {
+      "id": "0.3/nested-65",
+      "file": "cases/0.3/nested-65.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "Arrays nested 65 deep, counting the top-level object: one too many."
+    },
+    {
+      "id": "0.3/number-too-large",
+      "file": "cases/0.3/number-too-large.json",
+      "version": "0.3",
+      "rule": "json-ijson",
+      "outcome": "reject",
+      "description": "A latitude of 1e400, which is infinite as a double. Checked before the schema."
     }
   ]
 }
