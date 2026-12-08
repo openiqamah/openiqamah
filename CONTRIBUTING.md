@@ -108,3 +108,6 @@ request:
 After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the
 format) and pushes the tag. Libraries have their own tags, from `main` only: `js-<version>` publishes `js/` to npm, and `py-<version>`
 publishes `python/` to PyPI. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.
+
+Then create the GitHub release for the tag **as a draft**, attach the new schema files and `site/schema/SHA256SUMS`,
+and only then publish it. Releases in this repository are immutable: once one is published, files can't be added to it.
