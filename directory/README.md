@@ -22,8 +22,8 @@ masjid's own.
 ## Afterwards
 
 Each week the `directory` workflow checks every website again. When a website no longer leads to a usable feed, it is
-listed in one issue, which the workflow keeps up to date and closes when every website passes. Nothing is removed
-automatically: a maintainer asks the masjid first.
+listed in one issue, which the workflow keeps up to date and closes when every website passes. A feed that has ended,
+with no date from today on, is not usable either. Nothing is removed automatically: a maintainer asks the masjid first.
 
 ## For apps
 

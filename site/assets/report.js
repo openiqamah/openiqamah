@@ -38,7 +38,7 @@ function problemList(kind, problems) {
 }
 
 /**
- * Replaces `target`'s content with a report.
+ * Replaces `target`'s content with a report, and returns its headline.
  * `http` is a list of problems with how the feed was served, when it was fetched.
  */
 export function renderReport(target, result, input, now, http = [], drafts = []) {
@@ -70,6 +70,7 @@ export function renderReport(target, result, input, now, http = [], drafts = [])
   if (http.length) section.append(el('h3', {}, 'How it is served'), problemList('http', http));
   if (result.feed) section.append(timesTable(result, now));
   target.replaceChildren(section);
+  return HEADLINES[kind];
 }
 
 const LABELS = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha', jumuah: "Jumu'ah khutbah" };
@@ -99,7 +100,8 @@ function timesTable(result, now) {
     timeZoneName: 'short',
   });
   const rows = [];
-  for (let date = start, n = 0; n < 7 && date <= last; date = addDays(date, 1), n++) {
+  // The loop ends at the last date without asking for the date after it: after 9999-12-31 there is none.
+  for (let date = start, n = 0; n < 7; date = addDays(date, 1), n++) {
     const found = congregationsOn(result, date);
     for (const o of found) {
       // Text from the feed is isolated, so that right-to-left text can't reorder what is next to it (display-isolate).
@@ -122,6 +124,7 @@ function timesTable(result, now) {
     else if (jumuah.status === 'unknown' && result.unknownJumuahDates.includes(date)) {
       say("Jumu'ah unknown: the feed both cancels and schedules it (rule jumuah-cancel-alone).");
     } else if (!found.length) say('No congregations listed.');
+    if (date >= last) break;
   }
   return el('div', {},
     el('h3', {}, `Times, in ${zone}`),

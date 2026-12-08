@@ -1,15 +1,18 @@
 // The feed validator page. The feed is checked here, in the browser, with the reference implementation.
 
 import { checkFeed, DRAFTS, MAX_BYTES } from '/lib/openiqamah/index.js';
-import { renderReport } from '/assets/report.js';
+import { el, renderReport } from '/assets/report.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
 /** What will be checked: the bytes of a fetched or uploaded file, or pasted text. */
 let source;
+/** The fetch that is running, if any. A newer fetch, upload or paste stops it, so its answer can't replace theirs. */
+let fetching;
 
-function say(message, isError = false) {
-  status.textContent = message;
+/** `heard` is added for screen readers only: the status line is what they announce, and the report is not in it. */
+function say(message, isError = false, heard = '') {
+  status.replaceChildren(message, heard ? el('span', { class: 'visually-hidden' }, ` ${heard}`) : '');
   status.className = isError ? 'error' : '';
 }
 
@@ -27,8 +30,11 @@ function check() {
     const now = asOf();
     const input = source.bytes ?? source.text;
     // The draft of the next version is read too, so that it can be tried out; the report says it isn't released.
-    renderReport($('report'), checkFeed(input, { now, draft: true }), input, now, source.http, Object.keys(DRAFTS));
-    say(`Checked ${source.label}.`);
+    const result = checkFeed(input, { now, draft: true });
+    // Only the start of a document over the limit was read, so the library can't say how large it is.
+    if (source.tooLarge && result.rejected?.rule === 'size-limit') result.rejected.message = source.tooLarge;
+    const headline = renderReport($('report'), result, input, now, source.http, Object.keys(DRAFTS));
+    say(`Checked ${source.label}.`, false, headline);
   } catch (e) {
     $('report').replaceChildren();
     say(e.message, true);
@@ -36,34 +42,51 @@ function check() {
 }
 
 /** Shows the bytes in the text box, without making them the source: checking uses the bytes as they are. */
-function load(bytes, label, http) {
-  source = { bytes, label, http };
+function load(bytes, label, http, tooLarge) {
+  source = { bytes, label, http, tooLarge };
   $('feed').value = new TextDecoder().decode(bytes);
   check();
 }
 
+function stopFetching() {
+  if (!fetching) return false;
+  fetching.abort();
+  fetching = undefined;
+  $('fetch').disabled = false;
+  return true;
+}
+
 $('feed').addEventListener('input', () => {
+  if (stopFetching()) say('');
   source = { text: $('feed').value, label: 'the pasted feed' };
 });
 
 $('file').addEventListener('change', async () => {
   const file = $('file').files?.[0];
   if (!file) return;
+  stopFetching();
   // A larger file is rejected anyway (rule size-limit): there is no need to read all of it.
   const bytes = new Uint8Array(await file.slice(0, MAX_BYTES + 1).arrayBuffer());
-  load(bytes, file.name);
+  // Cleared, so that choosing the same file again, after editing it, reads it again: a browser reports no change
+  // when the same file is chosen twice.
+  $('file').value = '';
+  load(bytes, file.name, undefined,
+    file.size > MAX_BYTES ? `The file is ${file.size} bytes; the limit is ${MAX_BYTES}.` : undefined);
 });
 
+/** The body, up to just over the limit. `cut` says that reading stopped there. */
 async function readLimited(response) {
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
+  let cut = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);
     size += value.length;
     if (size > MAX_BYTES) {
+      cut = true;
       await reader.cancel();
       break;
     }
@@ -74,7 +97,7 @@ async function readLimited(response) {
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
-  return bytes;
+  return { bytes, cut };
 }
 
 /** What the response headers a browser may read say about SPEC §2.3. ETag is hidden from scripts by CORS. */
@@ -100,28 +123,50 @@ async function fetchFeed() {
     return say('Enter the full URL, starting with https://.', true);
   }
   if (url.protocol !== 'https:') return say('Feeds are served over HTTPS (rule https): enter an https:// URL.', true);
+  stopFetching();
+  const mine = new AbortController();
+  fetching = mine;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    mine.abort();
+  }, 10_000);
   $('fetch').disabled = true;
+  // The report on screen is of another feed. It goes now, so that a failure here can't be read as this URL's verdict.
+  $('report').replaceChildren();
   say(`Fetching ${url.href}…`);
   try {
     const response = await fetch(url, {
-      mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10_000),
+      mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: mine.signal,
     });
     if (!response.ok) return say(`${url.href} answered ${response.status} ${response.statusText}.`, true);
     // Apps keep fetching the URL they were given, not where it redirects (rule poll-given-url).
     const label = response.redirected ? `${url.href}, redirected to ${response.url}` : url.href;
-    load(await readLimited(response), label, httpProblems(response));
+    const { bytes, cut } = await readLimited(response);
+    if (fetching !== mine) return;
+    load(bytes, label, httpProblems(response),
+      cut ? `The feed is larger than the limit of ${MAX_BYTES} bytes; the rest was not read.` : undefined);
   } catch (e) {
-    say(e.name === 'TimeoutError'
+    // Stopped for a newer fetch, upload or paste: the page is theirs now.
+    if (fetching !== mine) return;
+    say(timedOut
       ? `${url.href} did not answer within 10 seconds.`
       : `Your browser could not read ${url.href}. Usually the feed doesn't send Access-Control-Allow-Origin: * (rule cors), which browsers need; or the address is wrong. Open the URL, save the file, and upload it here.`, true);
   } finally {
-    $('fetch').disabled = false;
+    clearTimeout(timer);
+    // Ends a response that was not read to its end.
+    mine.abort();
+    if (fetching === mine) {
+      fetching = undefined;
+      $('fetch').disabled = false;
+    }
   }
 }
 
 $('fetch').addEventListener('click', fetchFeed);
 $('url').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') fetchFeed();
+  // Not while a fetch is running: the button is disabled then, and Enter does what the button does.
+  if (e.key === 'Enter' && !$('fetch').disabled) fetchFeed();
 });
 $('check').addEventListener('click', check);
 
