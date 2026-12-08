@@ -15,16 +15,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # HEAD^1 is the base: the PR's target, or main before the push
+          fetch-depth: 0 # what main was before a push can be any number of commits back
       - name: Released schemas are unchanged
         working-directory: site/schema
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
           sha256sum --check --strict SHA256SUMS
           # SHA256SUMS is append-only: every line released before must still be here, unchanged.
+          # "Before" is what main was before the push, which can hold several commits, so it is not HEAD^1. For a pull
+          # request it is the target: the first parent of the merge commit that is checked out.
           norm() { sed -E 's/^([0-9a-f]{64}) [ *]/\1  /'; }
-          git rev-parse --verify -q HEAD^1 >/dev/null || { echo "::error::No parent commit to compare with"; exit 1; }
-          # Before site/ existed, the list was at schema/SHA256SUMS.
-          { git show HEAD^1:site/schema/SHA256SUMS 2>/dev/null || git show HEAD^1:schema/SHA256SUMS 2>/dev/null || :; } | norm > "$RUNNER_TEMP/released"
+          if [ "$EVENT" = push ]; then base=$BEFORE; else base=$(git rev-parse --verify -q HEAD^1 || :); fi
+          if [ "$EVENT" = push ] && [[ "$base" =~ ^0+$ ]]; then
+            echo "::notice::This push created the branch: there is no earlier list to compare with."
+            : > "$RUNNER_TEMP/released"
+          else
+            git cat-file -e "$base^{commit}" 2>/dev/null || { echo "::error::No commit to compare with: ${base:-none}"; exit 1; }
+            # Before site/ existed, the list was at schema/SHA256SUMS.
+            { git show "$base:site/schema/SHA256SUMS" 2>/dev/null || git show "$base:schema/SHA256SUMS" 2>/dev/null || :; } | norm > "$RUNNER_TEMP/released"
+          fi
           norm < SHA256SUMS > "$RUNNER_TEMP/current"
           if grep -vxFf "$RUNNER_TEMP/current" "$RUNNER_TEMP/released"; then
             echo "::error::A released schema changed or was removed (line above). Release a new version instead."
@@ -36,17 +47,42 @@ jobs:
           done
       - name: Site configuration can't change or hide released schemas
         run: |
-          # Exactly the released schemas are cached as immutable: not SHA256SUMS, drafts or 404s.
+          # Exactly the released schemas are cached as immutable: not SHA256SUMS, drafts or 404s. A header's name and
+          # value count in any letter case, and so does a max-age or s-maxage over a day without the word immutable.
           sed -E 's/^[0-9a-f]{64} [ *]//' site/schema/SHA256SUMS | grep '\.json$' | sed 's|^|/schema/|' | sort > "$RUNNER_TEMP/released"
-          awk '/^[^[:space:]#]/ { path = $1 } /^[[:space:]]+Cache-Control:.*immutable/ { print path }' site/_headers | sort > "$RUNNER_TEMP/immutable"
+          awk '
+            /^[^[:space:]#]/ { path = $1; next }
+            {
+              line = tolower($0)
+              if (line !~ /^[[:space:]]+cache-control[[:space:]]*:/) next
+              sub(/^[^:]*:/, "", line)
+              longlived = 0
+              n = split(line, parts, ",")
+              for (i = 1; i <= n; i++) {
+                part = parts[i]
+                if (part ~ /immutable/) longlived = 1
+                if (part ~ /^[[:space:]]*(max-age|s-maxage)[[:space:]]*=/) { gsub(/[^0-9]/, "", part); if (part + 0 > 86400) longlived = 1 }
+              }
+              if (longlived) print path
+            }' site/_headers | sort -u > "$RUNNER_TEMP/immutable"
           diff -u "$RUNNER_TEMP/released" "$RUNNER_TEMP/immutable" || { echo "::error::site/_headers must mark exactly the released schemas as immutable"; exit 1; }
           # Nothing may run code or redirect in front of /schema/.
           for f in functions site/functions site/_worker.js; do
             [ ! -e "$f" ] || { echo "::error::$f would run Pages Functions in front of the static files"; exit 1; }
           done
-          if grep -Eq '^[[:space:]]*/(schema|\*|:)' site/_redirects; then
-            echo "::error::A rule in site/_redirects could match /schema/"; exit 1
+          if grep -Eq '^[[:space:]]*/schema([/[:space:]]|$)' site/_redirects; then
+            echo "::error::A rule in site/_redirects is for a path under /schema"; exit 1
           fi
+          # Pages reads a rule's source as a pattern, wherever the marks are in it: * is any text, and :name is one
+          # part of the path. No source may match /schema or a file in it.
+          { echo /schema; echo /schema/; ls site/schema | sed 's|^|/schema/|'; } > "$RUNNER_TEMP/served"
+          while read -r source _ || [ -n "$source" ]; do
+            case "$source" in '' | '#'*) continue ;; esac
+            pattern=$(printf '%s\n' "$source" | sed -E 's/[][\.^$+?(){}|]/\\&/g; s/\*/.*/g; s/:[A-Za-z][A-Za-z0-9_]*/[^\/]+/g')
+            if grep -Ex -- "$pattern" "$RUNNER_TEMP/served"; then
+              echo "::error::A rule in site/_redirects matches the path above: nothing may redirect in front of /schema/"; exit 1
+            fi
+          done < site/_redirects
           grep -qx 'pages_build_output_dir = "./site"' wrangler.toml || { echo "::error::wrangler.toml must publish ./site"; exit 1; }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -113,6 +149,8 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build --workspace js
       - name: The Python library passes the conformance suite, and agrees with the JavaScript one
+        env:
+          OPENIQAMAH_REQUIRE_JS: "1" # the comparison fails, instead of being skipped, if the build above is missing
         run: |
           python -m pip install --require-hashes --no-deps -r python/test-requirements.txt
           PYTHONPATH=python/src python -m unittest discover -s python/tests -v
