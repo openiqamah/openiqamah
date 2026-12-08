@@ -16,6 +16,20 @@ _NONCHARACTER = re.compile(
 )
 
 
+# A \u escape that is not followed by four hexadecimal digits. Python's own scanner, used where the C one is missing
+# (PyPy), accepts some of them, such as "\u+0a1".
+_BAD_ESCAPE = re.compile(r"(?<!\\)(?:\\\\)*\\u(?![0-9a-fA-F]{4})")
+
+
+def quoted(value: Any) -> str:
+    """
+    A value from a document as JSON in printable ASCII, for a message. Long values are cut: a message must not carry a
+    megabyte of the document.
+    """
+    text = json.dumps(value[:60] if isinstance(value, str) else value, separators=(",", ":"))
+    return text if len(text) <= 60 else text[:60] + "..."
+
+
 class JsonError(ValueError):
     """A document that is not UTF-8 (rule json-utf8) or not I-JSON (rule json-ijson)."""
 
@@ -38,7 +52,7 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for name, value in pairs:
         if name in result:
-            raise JsonError("json-ijson", f"The name {json.dumps(name)} appears twice in one object.")
+            raise JsonError("json-ijson", f"The name {quoted(name)} appears twice in one object.")
         result[name] = value
     return result
 
@@ -47,20 +61,29 @@ def _constant(name: str) -> Any:
     raise JsonError("json-ijson", f"{name} is not JSON.")
 
 
+def _ascii_digits(text: str) -> None:
+    # Python's own scanner, used where the C one is missing, takes any Unicode digit for a digit.
+    if not text.isascii():
+        raise JsonError("json-ijson", "Not JSON: a number has a digit that is not 0 to 9.")
+
+
 def _float(text: str) -> float:
+    _ascii_digits(text)
     value = float(text)
     if not math.isfinite(value):
         raise JsonError("json-ijson", f"The number {text[:40]} is too large.")
     return value
 
 
-def _int(text: str) -> int:
+def _int(text: str) -> int | float:
+    _ascii_digits(text)
     try:
         value = int(text)
-        float(value)  # I-JSON numbers fit in a double
+        nearest = float(value)  # I-JSON numbers fit in a double
     except (ValueError, OverflowError):
         raise JsonError("json-ijson", f"The number {text[:40]} is too large.") from None
-    return value
+    # A number with more digits than a double holds is read as the nearest double (SPEC 3.1), as other languages do.
+    return value if nearest == value else nearest
 
 
 def _check(value: Any, depth: int) -> None:
@@ -95,6 +118,8 @@ def parse_ijson(text: str) -> Any:
     Parses I-JSON as SPEC 3.1 makes it exact: unique member names, no unpaired surrogates or noncharacters, finite
     numbers, and at most MAX_DEPTH levels of arrays and objects.
     """
+    if _BAD_ESCAPE.search(text):
+        raise JsonError("json-ijson", "Not JSON: a \\u escape without four hexadecimal digits.")
     try:
         value = json.loads(text, object_pairs_hook=_object, parse_constant=_constant, parse_float=_float, parse_int=_int)
     except JsonError:

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import openiqamah
-from openiqamah import check_feed, resolve_time
+from openiqamah import check_feed, jumuah_on, resolve_time
 
 SUITE = Path(__file__).resolve().parents[2] / "conformance"
 MANIFEST = json.loads((SUITE / "manifest.json").read_text("utf-8"))
@@ -49,6 +49,9 @@ class Conformance(unittest.TestCase):
             date = pointer(doc, "/".join(path.split("/")[:3]))["date"]
             at = resolve_time(date, pointer(doc, path), doc["masjid"]["timezone"])
             self.assertEqual(at.strftime("%Y-%m-%dT%H:%M:%SZ"), want, path)
+        for date, want in case.get("jumuah", {}).items():
+            jumuah = jumuah_on(result, date)
+            self.assertEqual([j["khutbah"] for j in jumuah.entries] if jumuah.status == "held" else [], want, f"Jumu'ah on {date}")
 
     def test_cases(self) -> None:
         for case in MANIFEST["cases"]:

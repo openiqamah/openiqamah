@@ -5,6 +5,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,6 +66,39 @@ class Cli(unittest.TestCase):
             self.assertEqual(json.loads(run("validate", str(path), "--json")[1])["schemaErrors"][0]["path"],
                              "/\x1b]0;owned\x07\n~1tmp~1x: valid")
             self.assertEqual(len(run("validate", str(path))[1].splitlines()), 3)
+
+    def test_now_takes_an_rfc_3339_time_and_nothing_looser(self) -> None:
+        file = str(CASES / "0.2/minimal.json")
+        for now in ["2026-12-10T12:00:00Z", "2026-12-10t12:00:00.5-05:00"]:
+            self.assertEqual(run("validate", file, "--now", now)[0], 0, now)
+        # datetime.fromisoformat reads some of these, and which ones depends on the Python version.
+        for now in ["December 10, 2026", "2026-12-10", "2026-12-10T12:00:00", "2026-02-30T12:00:00Z", "10000-01-01T00:00:00Z",
+                    "20261210T120000Z", "2026-W50-4T12:00:00+00:00", "2026-12-10T12Z", "2026-12-10T12:00:00+00"]:
+            status, _, err = run("validate", file, "--now", now)
+            self.assertEqual(status, 2, now)
+            self.assertIn("Usage", err)
+        # The last day of the calendar is a day later in Kiritimati: a usage error, not a traceback.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "east.json"
+            path.write_text(json.dumps({"openiqamah": "0.2", "masjid": {"name": "M", "timezone": "Pacific/Kiritimati"},
+                                        "updatedAt": "2026-12-07T15:00:00Z", "days": [{"date": "2026-12-10"}]}), "utf-8")
+            status, _, err = run("validate", str(path), "--now", "9999-12-31T12:00:00Z")
+            self.assertEqual(status, 2)
+            self.assertRegex(err, r"\A--now: ")
+
+    def test_output_that_the_terminal_cannot_encode_is_escaped(self) -> None:
+        # Redirected output on Windows is cp1252 by default, and a feed's names are often Arabic.
+        doc = {"openiqamah": "0.2", "masjid": {"name": "M", "timezone": "UTC"}, "updatedAt": "2026-12-07T15:00:00Z",
+               "days": [{"date": "2026-12-10"}], "\u0645\u0644\u0627\u062d\u0638\u0629": 1}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "feed.json"
+            path.write_text(json.dumps(doc), "utf-8")
+            for encoding, args in [("cp1252", []), ("ascii", ["--json"])]:
+                done = subprocess.run([sys.executable, "-m", "openiqamah", "validate", str(path), *args], capture_output=True,
+                                      env={**os.environ, "PYTHONIOENCODING": encoding, "PYTHONPATH": os.pathsep.join(sys.path)})
+                self.assertEqual(done.returncode, 1, done.stderr.decode(errors="replace"))
+                self.assertIn(b"rejected", done.stdout)
+                self.assertNotIn(b"Traceback", done.stderr)
 
     def test_usage_errors_and_unreadable_files(self) -> None:
         for args in [(), ("check", "x"), ("validate", "x.json", "--now", "yesterday"),

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from ._check import CheckResult, Problem, check_feed
 from ._schedule import oldest_version
+from ._time import parse_instant
 from .fetch import FetchError, fetch_feed
 
 USAGE = """Usage: openiqamah validate <file | https URL> [--now <time>] [--draft] [--json]
@@ -37,16 +38,13 @@ def _safe(text: str) -> str:
     return _UNSAFE.sub(_escaped, text)
 
 
-def _time(text: str) -> datetime | None:
-    try:
-        at = datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
-    except ValueError:
-        return None
-    return at if at.tzinfo else None
-
-
 def main(args: list[str] | None = None) -> int:
     args = sys.argv[1:] if args is None else args
+    # A terminal or a pipe that is not UTF-8, as on Windows, can't take every character: print those as escapes
+    # rather than fail.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     command, target, rest = (args + ["", ""])[0], (args + ["", ""])[1], args[2:]
     if command != "validate" or not target or target.startswith("-"):
         print(USAGE, file=sys.stderr)
@@ -60,8 +58,8 @@ def main(args: list[str] | None = None) -> int:
             as_json = True
         elif rest[i] == "--draft":
             draft = True
-        elif rest[i] == "--now" and i + 1 < len(rest) and _time(rest[i + 1]):
-            now = _time(rest[i + 1])  # type: ignore[assignment]
+        elif rest[i] == "--now" and i + 1 < len(rest) and parse_instant(rest[i + 1]):
+            now = parse_instant(rest[i + 1])  # type: ignore[assignment]
             i += 1
         else:
             print(USAGE, file=sys.stderr)
@@ -82,7 +80,12 @@ def main(args: list[str] | None = None) -> int:
     except OSError as e:
         print(_safe(f"{target}: {e.strerror or e}"), file=sys.stderr)
         return 2
-    result = check_feed(data, now=now, draft=draft)
+    try:
+        result = check_feed(data, now=now, draft=draft)
+    except ValueError as e:
+        # A time at the very end of the calendar, whose date in the feed's time zone is past the year 9999.
+        print(_safe(f"--now: {e}"), file=sys.stderr)
+        return 2
     return _report(target, result, as_json, oldest_version(data) if result.accepted else None)
 
 

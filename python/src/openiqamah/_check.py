@@ -11,9 +11,9 @@ from importlib import resources
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ._json import JsonError, decode_utf8, parse_ijson
+from ._json import JsonError, decode_utf8, parse_ijson, quoted
 from ._schema import Schema
-from ._time import add_days, date_in, is_real_date, minutes, weekday
+from ._time import date_in, day_number, is_real_date, minutes, parse_instant, resolve_time, weekday
 
 MAX_BYTES = 1_048_576
 PRAYERS = ("fajr", "dhuhr", "asr", "maghrib", "isha")
@@ -83,13 +83,23 @@ def _reject(rule: str, path: str, message: str) -> None:
     raise _Rejected(Problem(rule, path, message))
 
 
-def _read(document: bytes | str) -> Any:
+def as_input(document: object) -> bytes | str:
+    """The document as bytes or a string. Any other value is refused, rather than read in some way of its own."""
+    if isinstance(document, (bytes, str)):
+        return document
+    if isinstance(document, (bytearray, memoryview)):
+        return bytes(document)
+    raise TypeError("The document must be bytes or a string.")
+
+
+def _read(given: object) -> Any:
+    document = as_input(given)
     size = len(document.encode("utf-8", "surrogatepass")) if isinstance(document, str) else len(document)
     if size > MAX_BYTES:
         _reject("size-limit", "", f"The document is {size} bytes; the limit is {MAX_BYTES}.")
     try:
         if isinstance(document, str):
-            if document.startswith("﻿"):
+            if document.startswith("\ufeff"):
                 _reject("json-utf8", "", "The document starts with a byte order mark.")
             return parse_ijson(document)
         return parse_ijson(decode_utf8(document))
@@ -100,10 +110,14 @@ def _read(document: bytes | str) -> Any:
 def check_feed(document: bytes | str, now: datetime | str | None = None, *, draft: bool = False) -> CheckResult:
     """
     Checks a document: bytes as fetched, or a string. Never raises for a bad document: see `rejected`.
-    Given `now`, the dates the feed covers are checked too (rules feed-ended and days-coverage). With `draft`, documents
-    of the draft version (DRAFTS) are read too, to test them: don't publish a feed that needs it.
+    Given `now`, the dates the feed covers are checked too (rules feed-ended and days-coverage): an aware datetime, or
+    RFC 3339 text such as `2026-12-07T15:00:00Z`. With `draft`, documents of the draft version (DRAFTS) are read too,
+    to test them: don't publish a feed that needs it.
+
+    Raises TypeError for a document of another kind, and ValueError for a `now` that is not such a time.
     """
     result = CheckResult()
+    at = None if now is None else _instant(now)
     try:
         doc = _read(document)
         version = doc.get("openiqamah") if isinstance(doc, dict) else None
@@ -115,10 +129,13 @@ def check_feed(document: bytes | str, now: datetime | str | None = None, *, draf
         if schema is None:
             if isinstance(version, str) and version in DRAFTS:
                 _reject("schema-valid", "/openiqamah", f"{version} is a draft, not released: it may still change.")
-            _reject("schema-valid", "/openiqamah", f"No schema for version {json.dumps(version)}.")
+            _reject("schema-valid", "/openiqamah", f"No schema for version {quoted(version)}.")
         else:
             errors = schema.errors(doc)
             if errors:
+                # In the order of their paths, compared as the JavaScript library compares strings, so that both
+                # name the same first problem.
+                errors.sort(key=lambda e: e[0].encode("utf-16-be", "surrogatepass"))
                 result.schema_errors = [Problem("schema-valid", path, message) for path, message in errors]
                 first = result.schema_errors[0]
                 _reject(first.rule, first.path, first.message)
@@ -127,11 +144,11 @@ def check_feed(document: bytes | str, now: datetime | str | None = None, *, draf
         # Before _check_items, which removes items from lists: the paths are still the document's.
         text = _check_text(feed)
         _check_items(feed, result)
-        # A dropped item is not checked further (SPEC 4.3), so it gets no warning either.
-        dropped = [d.path for d in result.dropped]
-        result.warnings.extend(w for w in text if not any(w.path == d or w.path.startswith(d + "/") for d in dropped))
-        if now is not None:
-            _check_coverage(feed, _instant(now), result)
+        # A dropped item is not checked further (SPEC 4.3), so it gets no warning either: none at its path or below it.
+        dropped = {d.path for d in result.dropped}
+        result.warnings.extend(w for w in text if not _at_or_below(w.path, dropped))
+        if at is not None:
+            _check_coverage(feed, at, result)
         result.accepted = True
         result.feed = feed
     except _Rejected as e:
@@ -139,10 +156,23 @@ def check_feed(document: bytes | str, now: datetime | str | None = None, *, draf
     return result
 
 
+def _at_or_below(path: str, paths: set[str]) -> bool:
+    """Whether `path`, or a path above it, is in `paths`."""
+    end = len(path)
+    while end > 0:
+        if path[:end] in paths:
+            return True
+        end = path.rfind("/", 0, end)
+    return False
+
+
 def _instant(now: datetime | str) -> datetime:
     if isinstance(now, str):
-        now = datetime.fromisoformat(now.replace("Z", "+00:00"))
-    if now.tzinfo is None:
+        at = parse_instant(now)
+        if at is None:
+            raise ValueError("now is not a time: give an aware datetime, or RFC 3339 text such as 2026-12-07T15:00:00Z")
+        return at
+    if now.utcoffset() is None:
         raise ValueError("now must be an aware datetime, or a time with an offset")
     return now.astimezone(timezone.utc)
 
@@ -263,14 +293,32 @@ def _check_text(feed: dict[str, Any]) -> list[Problem]:
 
 
 def _check_coverage(feed: dict[str, Any], now: datetime, result: CheckResult) -> None:
-    today = date_in(feed["masjid"]["timezone"], now)
+    zone = feed["masjid"]["timezone"]
+    today = date_in(zone, now)
     days = feed["days"]
     last = days[-1]["date"]
     path = f"/days/{len(days) - 1}/date"
-    if last < today:
+    # Days are counted, not written out as dates: 13 days after today can be past the year 9999.
+    days_left = day_number(last) - day_number(today)
+
+    def late_times(name: str) -> list[str]:
+        prayer = days[-1].get(name)
+        if not prayer:
+            return []
+        return [t for t in (prayer["iqamah"], *(c["iqamah"] for c in prayer.get("additional", []))) if t is not None]
+
+    def after_now(time: str) -> bool:
+        try:
+            return resolve_time(last, time, zone) > now
+        except ValueError:
+            return False
+
+    # Yesterday's entry can still have a time to come: an Isha at 24:30 is tonight until half past midnight.
+    to_come = days_left == -1 and any(after_now(t) for t in late_times("maghrib") + late_times("isha"))
+    if days_left < 0 and not to_come:
         result.warnings.append(Problem("feed-ended", path, f"The last date is {last}, before today ({today})."))
-    elif last < add_days(today, 13):
+    elif days_left < 13:
         result.warnings.append(Problem(
             "days-coverage", path,
-            f"The feed ends on {last}: it should cover at least the next 14 days from today ({today}).",
+            f"The feed ends on {last}: it should cover at least 14 days, from today ({today}).",
         ))

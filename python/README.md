@@ -82,12 +82,24 @@ To find a masjid's feed from its website (SPEC §4.1), use `find_feed`. It tries
 one feed the home page links to with `rel="iqamah"`. A feed found this way speaks for that website (§4.4).
 
 ```python
-from openiqamah.fetch import find_feed
+from openiqamah.fetch import FetchError, NoFeedError, find_feed
 
-found = find_feed("https://masjid.example.org")
-# Keep fetching found.url. If found.via is "home-link", check the home page again at least every 7 days
-# (rule home-link-recheck).
+try:
+    found = find_feed("https://masjid.example.org")
+    # Keep fetching found.url. Call find_feed again at least every 7 days, and when found.url answers 404 or 410
+    # (rule find-recheck).
+except NoFeedError:
+    ...  # The website has no feed: stop using the one found before.
+except FetchError:
+    ...  # A fetch failed, which says nothing about the feed: keep what you have and try again later (find-failed).
 ```
+
+`find_feed` goes on to the home page only when the well-known URL says that nothing is there: a 404, 410 or other
+4xx answer (except 408 and 429), or a page instead of a JSON object. A server error, a timeout or a refused redirect
+is a failed fetch.
+
+A host name that is not ASCII is refused when Python's IDNA 2003 mapping could give another host than browsers
+reach: write it in its ASCII form (`xn--...`) instead.
 
 ## License
 
