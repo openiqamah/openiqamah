@@ -32,3 +32,5 @@
 # One block per schema in schema/SHA256SUMS, and no others: CI checks that they match.
 /schema/0.1.json
   Cache-Control: public, max-age=31536000, immutable
+/schema/0.2.json
+  Cache-Control: public, max-age=31536000, immutable

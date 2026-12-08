@@ -2,3 +2,7 @@
 /SPEC.md   https://github.com/openiqamah/openiqamah/blob/main/SPEC.md 302
 /README.md https://github.com/openiqamah/openiqamah#readme 302
 /LICENSE   https://github.com/openiqamah/openiqamah/blob/main/LICENSE 302
+
+# The 0.2 schema was published here while it was a draft. It is released at its permanent URL with the same rules:
+# only its $id, title and description changed.
+/draft/0.2.json /schema/0.2.json 301

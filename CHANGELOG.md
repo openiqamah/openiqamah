@@ -2,7 +2,7 @@
 
 Versions of the format. Each released version's schema stays at its URL, unchanged ([SPEC §7](SPEC.md#7-versioning)).
 
-## Unreleased: 0.2 (draft)
+## 0.2, released 2026-12-08
 
 Every 0.1 feed that is I-JSON is a valid 0.2 feed, with the same meaning, once it declares `"0.2"`.
 

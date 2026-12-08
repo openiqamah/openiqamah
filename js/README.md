@@ -6,7 +6,7 @@ Read and validate [Open Iqamah](https://openiqamah.org) feeds: the iqamah times 
 [conformance suite](https://github.com/openiqamah/openiqamah/tree/main/conformance). It has no runtime dependencies,
 and runs in browsers and in Node 22 or later.
 
-It reads versions 0.1 and 0.2. **0.2 is a draft**, and may change until it is released.
+It reads versions 0.1 and 0.2.
 
 > **Not on npm yet.** Until its first release is announced, run it from a clone of
 > [the repository](https://github.com/openiqamah/openiqamah): `npm ci --ignore-scripts`, then

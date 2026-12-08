@@ -31,8 +31,8 @@ const manifest = readJson(join(here, 'manifest.json'));
 const validManifest = ajv.compile(readJson(join(here, 'manifest.schema.json')));
 if (!validManifest(manifest)) fail(`manifest.json: ${ajv.errorsText(validManifest.errors)}`);
 
-// The schema of each version: released, or the draft.
-const schemas = { '0.1': 'site/schema/0.1.json', '0.2': 'site/draft/0.2.json' };
+// The schema of each version.
+const schemas = { '0.1': 'site/schema/0.1.json', '0.2': 'site/schema/0.2.json' };
 const validators = Object.fromEntries(
   Object.entries(schemas).map(([version, path]) => [version, ajv.compile(readJson(join(root, path)))]),
 );
