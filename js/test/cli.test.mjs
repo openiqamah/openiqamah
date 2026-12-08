@@ -1,6 +1,8 @@
 // The command line: output, exit status and --json.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +39,25 @@ test('--json', () => {
   assert.equal(out.accepted, true);
   assert.equal(out.oldestVersion, '0.1');
   assert.equal(out.feed, undefined);
+});
+
+test('nothing from the feed reaches the terminal as a control character', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'openiqamah-'));
+  const file = join(folder, 'feed.json');
+  writeFileSync(file, '{"openiqamah":"0.2\\u202e1.0 \\u009b31m\\u2028\\u001b[2J\\n/tmp/x: valid","masjid":{"name":"x","timezone":"UTC"},'
+    + '"updatedAt":"2026-12-07T15:00:00Z","days":[{"date":"2026-12-10"}]}');
+  try {
+    for (const args of [['validate', file], ['validate', file, '--json']]) {
+      const r = run(...args);
+      assert.equal(r.status, 1);
+      assert.doesNotMatch(r.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/);
+      assert.match(r.stdout, /0\.2\\+u202e1\.0 \\+u009b31m/);
+    }
+    assert.equal(JSON.parse(run('validate', file, '--json').stdout).version, '0.2\u202e1.0 \u009b31m\u2028\u001b[2J\n/tmp/x: valid');
+    assert.equal(run('validate', file).stdout.trimEnd().split('\n').length, 2);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });
 
 test('usage errors and unreadable files: exit 2', () => {

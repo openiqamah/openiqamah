@@ -22,6 +22,21 @@ Checks an Open Iqamah feed as SPEC section 4.3 says. Exit status: 0 when the fee
   --json        Print the result as JSON."""
 
 
+# What is printed can come from the feed, or from the server that sent it. These characters would run as terminal
+# escape sequences, start a line that looks like one of this command's own, or reorder the text (SPEC 5.3), so they
+# are printed as \uXXXX escapes instead.
+_UNSAFE = re.compile("[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+_UNSAFE_IN_JSON = re.compile("[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
+def _escaped(match: re.Match[str]) -> str:
+    return f"\\u{ord(match[0]):04x}"
+
+
+def _safe(text: str) -> str:
+    return _UNSAFE.sub(_escaped, text)
+
+
 def _time(text: str) -> datetime | None:
     try:
         at = datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
@@ -62,10 +77,10 @@ def main(args: list[str] | None = None) -> int:
     except FetchError as e:
         if e.rule == "size-limit":
             return _report(target, CheckResult(rejected=Problem("size-limit", "", str(e))), as_json, None)
-        print(f"{target}: {e}", file=sys.stderr)
+        print(_safe(f"{target}: {e}"), file=sys.stderr)
         return 2
     except OSError as e:
-        print(f"{target}: {e.strerror or e}", file=sys.stderr)
+        print(_safe(f"{target}: {e.strerror or e}"), file=sys.stderr)
         return 2
     result = check_feed(data, now=now, draft=draft)
     return _report(target, result, as_json, oldest_version(data) if result.accepted else None)
@@ -84,18 +99,19 @@ def _report(target: str, result: CheckResult, as_json: bool, oldest: str | None)
                    warnings=[asdict(p) for p in result.warnings], unknownJumuahDates=result.unknown_jumuah_dates)
         if oldest:
             out["oldestVersion"] = oldest
-        print(json.dumps(out, indent=2, ensure_ascii=False))
+        # json.dumps escapes U+0000 to U+001F inside strings. The rest only occur inside strings too.
+        print(_UNSAFE_IN_JSON.sub(_escaped, json.dumps(out, indent=2, ensure_ascii=False)))
         return status
 
     def line(kind: str, p: Problem) -> None:
-        print(f"  {kind} [{p.rule}] {p.path + ': ' if p.path else ''}{p.message}")
+        print(_safe(f"  {kind} [{p.rule}] {p.path + ': ' if p.path else ''}{p.message}"))
 
     if not result.accepted and result.rejected:
-        print(f"{target}: rejected")
+        print(_safe(f"{target}: rejected"))
         for p in result.schema_errors or [result.rejected]:
             line("error", p)
         return status
-    print(f"{target}: {'valid' if status == 0 else 'usable, with items dropped'} (version {result.version})")
+    print(_safe(f"{target}: {'valid' if status == 0 else 'usable, with items dropped'} (version {result.version})"))
     for p in result.dropped:
         line("dropped", p)
     for p in result.warnings:

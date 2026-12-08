@@ -200,6 +200,31 @@ class Schedule(unittest.TestCase):
         self.assertEqual(result.feed["masjid"]["name"], "Masjid X")
         self.assertEqual(result.feed["x-sign"], "a\nb")
 
+    def test_a_text_warning_names_the_item_in_the_document_also_after_a_drop(self) -> None:
+        doc = json.loads(feed())
+        doc["days"][0]["fajr"] = {"adhan": "06:00", "iqamah": "06:15", "additional": [
+            {"iqamah": "05:00", "note": "gone\u202e"}, {"iqamah": "07:00", "note": "Hall \u202eB"}]}
+        doc["jumuah"] = [{"date": "2026-12-10", "khutbah": "13:00", "note": "Thursday\u202e"},
+                         {"date": "2026-12-11", "khutbah": "13:00", "note": "Bring \u202ea mat"}]
+        result = check_feed(json.dumps(doc))
+        assert result.feed is not None
+        self.assertEqual([p.path for p in result.dropped], ["/days/0/fajr/additional/0", "/jumuah/0"])
+        # The paths are the document's, and a dropped item gets no warning: it is not checked further (SPEC 4.3).
+        self.assertEqual([p.path for p in result.warnings if p.rule == "text-chars"],
+                         ["/days/0/fajr/additional/1/note", "/jumuah/1/note"])
+        self.assertEqual(result.feed["days"][0]["fajr"]["additional"][0]["note"], "Hall B")
+        self.assertEqual(result.feed["jumuah"][0]["note"], "Bring a mat")
+
+    def test_a_message_never_carries_characters_that_hide_or_reorder_text(self) -> None:
+        version = "0.2\u202e1.0 \u009b31m\u2028\U0001f54c"
+        result = check_feed(json.dumps({**json.loads(feed()), "openiqamah": version}))
+        self.assertEqual(result.version, version)
+        assert result.rejected is not None
+        self.assertEqual(result.rejected.message, r'No schema for version "0.2\u202e1.0 \u009b31m\u2028\ud83d\udd4c".')
+        missing = json.loads(feed())
+        del missing["openiqamah"]
+        self.assertEqual(check_feed(json.dumps(missing)).rejected.message, "No schema for version null.")  # type: ignore[union-attr]
+
     def test_the_draft_is_read_only_when_asked_for(self) -> None:
         draft = json.dumps({**json.loads(feed()), "openiqamah": "0.3"})
         self.assertIn("draft", check_feed(draft).rejected.message)  # type: ignore[union-attr]

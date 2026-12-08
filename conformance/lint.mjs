@@ -65,15 +65,17 @@ for (const c of manifest.cases ?? []) {
   if (c.pad !== undefined && c.rule !== 'size-limit') fail(`${where}: only size-limit cases are padded`);
   if (['feed-ended', 'days-coverage'].includes(c.rule) && !c.now) fail(`${where}: ${c.rule} needs "now"`);
 
+  const validate = validators[c.version];
+  if (!validate) { fail(`${where}: no schema for version ${c.version}: add it to "schemas" in this file`); continue; }
+
   let raw;
   try { raw = readFileSync(file); } catch { fail(`${where}: ${c.file} does not exist`); continue; }
   if (parseRules.has(c.rule)) continue;
   let doc;
   try { doc = JSON.parse(raw.toString('utf8')); } catch (e) { fail(`${where}: not JSON: ${e.message}`); continue; }
 
-  const validate = validators[c.version];
   const shouldFail = c.rule === 'schema-valid' && c.outcome === 'reject';
-  if (validate && validate(doc) === shouldFail) {
+  if (validate(doc) === shouldFail) {
     fail(`${where}: the ${c.version} schema ${shouldFail ? 'accepts' : 'rejects'} it${shouldFail ? '' : `: ${ajv.errorsText(validate.errors)}`}`);
   }
   for (const path of [...(c.drop ?? []), ...Object.keys(c.instants ?? {})]) {

@@ -166,6 +166,27 @@ test('text a 0.2 feed allows is warned about and cleaned in the feed, but not in
   assert.equal(result.feed['x-sign'], 'a\nb');
 });
 
+test('a text warning names the item in the document, also after an earlier item is dropped', () => {
+  const doc = JSON.parse(feed());
+  doc.days[0].fajr = { adhan: '06:00', iqamah: '06:15', additional: [{ iqamah: '05:00', note: 'gone\u202e' }, { iqamah: '07:00', note: 'Hall \u202eB' }] };
+  doc.jumuah = [{ date: '2026-12-10', khutbah: '13:00', note: 'Thursday\u202e' }, { date: '2026-12-11', khutbah: '13:00', note: 'Bring \u202ea mat' }];
+  const result = checkFeed(JSON.stringify(doc));
+  assert.deepEqual(result.dropped.map((p) => p.path), ['/days/0/fajr/additional/0', '/jumuah/0']);
+  // The paths are the document's, and a dropped item gets no warning: it is not checked further (SPEC 4.3).
+  assert.deepEqual(result.warnings.filter((p) => p.rule === 'text-chars').map((p) => p.path),
+    ['/days/0/fajr/additional/1/note', '/jumuah/1/note']);
+  assert.equal(result.feed.days[0].fajr.additional[0].note, 'Hall B');
+  assert.equal(result.feed.jumuah[0].note, 'Bring a mat');
+});
+
+test('a message never carries characters of the document that hide or reorder text', () => {
+  const version = '0.2\u202e1.0 \u009b31m\u2028\ud83d\udd4c';
+  const result = checkFeed(feed().replace('"openiqamah":"0.2"', JSON.stringify({ openiqamah: version }).slice(1, -1)));
+  assert.equal(result.version, version);
+  assert.equal(result.rejected.message, String.raw`No schema for version "0.2\u202e1.0 \u009b31m\u2028\ud83d\udd4c".`);
+  assert.equal(checkFeed(feed().replace('"openiqamah":"0.2",', '')).rejected.message, 'No schema for version null.');
+});
+
 test('the draft version is read only when asked for', () => {
   const draft = feed().replace('"openiqamah":"0.2"', '"openiqamah":"0.3"');
   assert.match(checkFeed(draft).rejected.message, /draft/);

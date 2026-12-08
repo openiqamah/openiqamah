@@ -40,6 +40,13 @@ export function plainText(text: string): string {
 
 const own = (map: Readonly<Record<string, SchemaValidator>>, key: string) => (Object.hasOwn(map, key) ? map[key] : undefined);
 
+/**
+ * A value from the document as JSON in printable ASCII, for a message: what Python's json.dumps writes. JSON.stringify
+ * alone leaves bidirectional overrides and C1 controls as they are, and a message is shown to a person.
+ */
+const quoted = (value: unknown): string =>
+  JSON.stringify(value ?? null).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 const FRIDAY = 5;
 const NOON = 12 * 60;
 
@@ -78,7 +85,7 @@ export function checkFeed(input: Uint8Array | string, options: CheckOptions = {}
       const draft = typeof version === 'string' && own(DRAFTS, version) !== undefined;
       reject('schema-valid', '/openiqamah', draft
         ? `${version} is a draft, not released: it may still change.`
-        : `No schema for version ${JSON.stringify(version)}.`);
+        : `No schema for version ${quoted(version)}.`);
     }
     else if (!validate(document)) {
       result.schemaErrors = (validate.errors ?? []).map((e) => ({
@@ -90,8 +97,12 @@ export function checkFeed(input: Uint8Array | string, options: CheckOptions = {}
     }
     checkWhole(document as Feed);
     const feed = structuredClone(document) as Feed;
+    // Before checkItems, which removes items from arrays: the paths are still the document's.
+    const text = checkText(feed);
     checkItems(feed, result);
-    checkText(feed, result);
+    // A dropped item is not checked further (SPEC §4.3), so it gets no warning either.
+    const inDropped = (path: string) => result.dropped.some((d) => path === d.path || path.startsWith(`${d.path}/`));
+    result.warnings.push(...text.filter((w) => !inDropped(w.path)));
     if (options.now !== undefined) checkCoverage(feed, new Date(options.now), result);
     result.accepted = true;
     result.feed = feed;
@@ -191,14 +202,15 @@ function checkItems(feed: Feed, result: CheckResult): void {
   if (!feed.jumuah.length) delete feed.jumuah;
 }
 
-// Warns about each string with a character SPEC §3.10 forbids (text-chars), and makes it safe to show
-// (display-controls). The schema of 0.3 and later rejects them; older versions allow them. Extensions (x- fields) are
-// left as they are: their consumers decide.
-function checkText(feed: Feed, result: CheckResult): void {
+// A warning for each string with a character SPEC §3.10 forbids (text-chars), at its path in `feed` as it is now, and
+// each such string made safe to show (display-controls). The schema of 0.3 and later rejects them; older versions
+// allow them. Extensions (x- fields) are left as they are: their consumers decide.
+function checkText(feed: Feed): Problem[] {
+  const warnings: Problem[] = [];
   const visit = (node: unknown, path: string): unknown => {
     if (typeof node === 'string') {
       if (!UNSAFE_TEXT.test(node)) return node;
-      result.warnings.push({
+      warnings.push({
         rule: 'text-chars',
         path,
         message: 'A control character, line break or bidirectional formatting character: removed before it is shown.',
@@ -215,6 +227,7 @@ function checkText(feed: Feed, result: CheckResult): void {
     return node;
   };
   visit(feed, '');
+  return warnings;
 }
 
 function checkCoverage(feed: Feed, now: Date, result: CheckResult): void {

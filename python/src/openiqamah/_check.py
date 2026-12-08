@@ -124,8 +124,12 @@ def check_feed(document: bytes | str, now: datetime | str | None = None, *, draf
                 _reject(first.rule, first.path, first.message)
         _check_whole(doc)
         feed = copy.deepcopy(doc)
+        # Before _check_items, which removes items from lists: the paths are still the document's.
+        text = _check_text(feed)
         _check_items(feed, result)
-        _check_text(feed, result)
+        # A dropped item is not checked further (SPEC 4.3), so it gets no warning either.
+        dropped = [d.path for d in result.dropped]
+        result.warnings.extend(w for w in text if not any(w.path == d or w.path.startswith(d + "/") for d in dropped))
         if now is not None:
             _check_coverage(feed, _instant(now), result)
         result.accepted = True
@@ -228,18 +232,19 @@ def _check_items(feed: dict[str, Any], result: CheckResult) -> None:
         del feed["jumuah"]
 
 
-def _check_text(feed: dict[str, Any], result: CheckResult) -> None:
+def _check_text(feed: dict[str, Any]) -> list[Problem]:
     """
-    Warns about each string with a character SPEC 3.10 forbids (text-chars), and makes it safe to show
-    (display-controls). The schema of 0.3 and later rejects them; older versions allow them. Extensions (x- fields)
-    are left as they are: their consumers decide.
+    A warning for each string with a character SPEC 3.10 forbids (text-chars), at its path in `feed` as it is now, and
+    each such string made safe to show (display-controls). The schema of 0.3 and later rejects them; older versions
+    allow them. Extensions (x- fields) are left as they are: their consumers decide.
     """
+    warnings: list[Problem] = []
 
     def visit(node: Any, path: str) -> Any:
         if isinstance(node, str):
             if not _UNSAFE_TEXT.search(node):
                 return node
-            result.warnings.append(Problem(
+            warnings.append(Problem(
                 "text-chars", path,
                 "A control character, line break or bidirectional formatting character: removed before it is shown.",
             ))
@@ -254,6 +259,7 @@ def _check_text(feed: dict[str, Any], result: CheckResult) -> None:
         return node
 
     visit(feed, "")
+    return warnings
 
 
 def _check_coverage(feed: dict[str, Any], now: datetime, result: CheckResult) -> None:

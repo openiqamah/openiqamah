@@ -2,7 +2,7 @@
 // Feed content is untrusted (SPEC rule display-text): it only ever becomes text nodes, never HTML or a URL. The page's
 // Content Security Policy enforces Trusted Types, so an HTML sink would throw rather than run.
 
-import { addDays, congregationsOn, dateIn, jumuahOn, oldestVersion } from '/lib/openiqamah/index.js';
+import { addDays, congregationsOn, dateIn, jumuahOn, oldestVersion, plainText } from '/lib/openiqamah/index.js';
 
 const RULES = 'https://github.com/openiqamah/openiqamah/blob/main/SPEC.md#appendix-a-rules';
 
@@ -47,7 +47,9 @@ export function renderReport(target, result, input, now, http = [], drafts = [])
     el('h2', {}, HEADLINES[kind]));
   if (result.version) {
     const oldest = result.accepted ? oldestVersion(input) : undefined;
-    section.append(el('p', {}, `It declares version ${result.version}.`,
+    // A rejected feed's version is whatever the document says: shown as text that can't reorder the rest
+    // (display-controls, display-isolate).
+    section.append(el('p', {}, 'It declares version ', el('bdi', {}, plainText(result.version)), '.',
       drafts.includes(result.version)
         ? ` That is a draft, which may still change: apps don't read it yet, so don't publish a feed that declares it.`
         : null,

@@ -410,8 +410,8 @@ Each version has a release date, a schema and a text:
 then.
 
 - A released version never changes. Its schema stays published at its URL, byte for byte, and its text stays at its
-  tag, so a producer can pin a version and keep working. How a consumer reads a document is set by the text the
-  consumer implements, for every version it reads: §7.1 lists where that differs from an earlier text.
+  tag. A producer can pin a version: consumers keep reading its feed, as long as the feed also passes the checks that
+  §7.1 lists. How a consumer reads a document is set by the text the consumer implements, for every version it reads.
 - Any change to the format, before 1.0 too, is released as a new version with its own schema. Older versions stay
   published.
 - Before 1.0, a new version may change the format in any way.
