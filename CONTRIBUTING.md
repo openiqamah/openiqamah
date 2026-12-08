@@ -90,8 +90,10 @@ node test/site.mjs https://<preview>.openiqamah.pages.dev
 A released schema never changes: CI fails if its line in `site/schema/SHA256SUMS` changes or disappears. In one pull
 request:
 
-1. Copy the draft to `site/schema/<version>.json` and change its `$id` to
-   `https://openiqamah.org/schema/<version>.json`.
+1. Move the draft to `site/schema/<version>.json`, so that `site/draft/<version>.json` is gone. In the file, change
+   `$id` to `https://openiqamah.org/schema/<version>.json`, remove "(draft)" from `title`, and remove the sentence
+   about the draft from `description`. Once its line is in `SHA256SUMS` the file can't be changed, so read it once
+   more first. `node conformance/lint.mjs` fails if a released schema still calls itself a draft.
 2. From 1.0, also build its reader schema. In `site/schema/`, run
    `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`.
 3. For each new file, in `site/schema/`, run `sha256sum <file> >> SHA256SUMS`.
@@ -102,7 +104,8 @@ request:
      Cache-Control: public, max-age=31536000, immutable
    ```
 
-5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`,
+5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning). In `SPEC.md`, also update the status line at the
+   top, the schema's URL at the start of §3, and the paragraph about the draft in §7. Update the status lines in
    `README.md` and `site/index.html`, and `CHANGELOG.md`.
 6. Point the libraries at the released schema: move the version from `DRAFTS` to `SCHEMAS` in `js/src/check.ts`
    and `python/src/openiqamah/_check.py`, change its path to `site/schema/` in `js/scripts/generate.mjs` and

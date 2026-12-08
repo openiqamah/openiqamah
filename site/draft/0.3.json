@@ -19,8 +19,9 @@
   "$defs": {
     "text": {
       "description": "Plain text on one line: no control characters, line breaks or bidirectional formatting characters (SPEC 3.10).",
+      "$comment": "U+2028, U+2029, U+202A to U+202E and U+2066 to U+2069 are in the pattern as the characters themselves, written here as JSON escapes: not every regular expression engine reads \\u escapes (RE2 and PCRE do not). Compile the pattern for Unicode code points, not bytes.",
       "type": "string",
-      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$"
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f  ‪-‮⁦-⁩]*$"
     },
     "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
     "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
@@ -30,18 +31,20 @@
       "pattern": "^([01][0-9]|2[0-9]):[0-5][0-9]$"
     },
     "dateTime": {
+      "description": "RFC 3339, with seconds and with Z or an offset.",
       "type": "string",
-      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
     },
     "masjid": {
       "type": "object",
       "required": ["name", "timezone"],
       "properties": {
         "name": { "type": "string", "$ref": "#/$defs/text", "minLength": 1, "maxLength": 200 },
-        "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 },
+        "timezone": { "type": "string", "pattern": "^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$", "maxLength": 64 },
         "website": {
+          "description": "An https:// URL with a host and no user name or password. No spaces or the characters that text forbids.",
           "type": "string",
-          "pattern": "^https://[^\\u0000-\\u0020\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "pattern": "^https://[^/?#@\\\\\\x00-\\x20\\x7f-\\x9f  ‪-‮⁦-⁩]+([/?#][^\\x00-\\x20\\x7f-\\x9f  ‪-‮⁦-⁩]*)?$",
           "maxLength": 2048
         },
         "address": { "type": "string", "$ref": "#/$defs/text", "maxLength": 300 },

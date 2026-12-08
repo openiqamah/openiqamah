@@ -1,0 +1,24 @@
+{
+  "openiqamah": "0.2",
+  "masjid": { "name": "Example Masjid", "timezone": "America/New_York" },
+  "updatedAt": "2026-12-07T15:00:00Z",
+  "days": [
+    {
+      "date": "2026-10-31",
+      "fajr": { "adhan": "05:48", "iqamah": "06:15" },
+      "dhuhr": { "adhan": "11:51", "iqamah": "13:15" },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" }
+    },
+    {
+      "date": "2026-11-01",
+      "fajr": { "adhan": "05:48", "iqamah": "06:15" },
+      "dhuhr": { "adhan": "11:51", "iqamah": "13:15" },
+      "asr": { "adhan": "14:50", "iqamah": "15:15" },
+      "maghrib": { "adhan": "16:32", "iqamah": "16:37" },
+      "isha": { "adhan": "17:52", "iqamah": "20:00" }
+    }
+  ],
+  "special": [{ "date": "2026-10-31", "name": "Qiyam al-layl", "times": ["26:30"] }]
+}

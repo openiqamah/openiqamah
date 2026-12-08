@@ -30,6 +30,8 @@ editors from more than one organization before 1.0, so that no single vendor con
 3. The release follows the checklist in [CONTRIBUTING.md](CONTRIBUTING.md#releasing-a-version). A released version
    never changes ([SPEC §7](SPEC.md#7-versioning)).
 
+0.1 and 0.2 were released on 2026-12-07 and 2026-12-08, without a comment period. These steps apply from 0.3.
+
 ## Reaching 1.0
 
 From 1.0, a feed keeps working across minor versions ([SPEC §7](SPEC.md#7-versioning)), so 1.0 is released only when:

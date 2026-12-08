@@ -37,9 +37,28 @@ const versions = Object.keys(schemas);
 const validators = Object.fromEntries(
   Object.entries(schemas).map(([version, path]) => [version, ajv.compile(readJson(join(root, path)))]),
 );
+// A released schema is not a draft: CONTRIBUTING's release steps remove the word from its title and description.
+for (const [version, path] of Object.entries(schemas)) {
+  if (path.startsWith('site/schema/') && /draft(?!\/2020-12\/schema)/i.test(readFileSync(join(root, path), 'utf8'))) {
+    fail(`${path} is released, but still calls itself a draft`);
+  }
+}
 
 const names = readFileSync(join(here, manifest.tzdb.names), 'utf8').split('\n').filter(Boolean);
 if (names.join('\n') !== [...new Set(names)].sort().join('\n')) fail(`${manifest.tzdb.names} must be sorted and unique`);
+
+// Every name is one a feed can use: the newest schema accepts them all. The schemas of 0.1 and 0.2 refuse ten, which
+// SPEC 3.3 lists: the text and the schemas must say the same.
+const zonePattern = (version) => new RegExp(readJson(join(root, schemas[version])).$defs.masjid.properties.timezone.pattern, 'u');
+const olderRefuse = ['CST6CDT', 'EST5EDT', 'GB-Eire', 'GMT+0', 'GMT-0', 'GMT0', 'MST7MDT', 'NZ-CHAT', 'PST8PDT', 'W-SU'];
+for (const version of versions) {
+  const refused = names.filter((name) => !zonePattern(version).test(name) || name.length > 64);
+  const expected = version === '0.1' || version === '0.2' ? olderRefuse : [];
+  if (refused.join(' ') !== expected.join(' ')) {
+    fail(`the ${version} schema refuses these names of ${manifest.tzdb.names}: ${refused.join(', ') || 'none'}; expected ${expected.join(', ') || 'none'}`);
+  }
+}
+for (const name of olderRefuse) if (!spec.includes(`\`${name}\``)) fail(`SPEC.md does not say that 0.1 and 0.2 refuse ${name}`);
 
 // Rules a schema validator can't see: the document has to be parsed byte by byte.
 const parseRules = new Set(['json-utf8', 'json-ijson']);
@@ -64,13 +83,20 @@ for (const c of manifest.cases ?? []) {
   if (c.outcome !== 'accept' && c.outcome !== rule.outcome) fail(`${where}: ${c.rule}'s outcome is ${rule.outcome || 'none'}, not ${c.outcome}`);
   if (c.pad !== undefined && c.rule !== 'size-limit') fail(`${where}: only size-limit cases are padded`);
   if (['feed-ended', 'days-coverage'].includes(c.rule) && !c.now) fail(`${where}: ${c.rule} needs "now"`);
+  if (rule.outcome === 'instants' && !c.instants) fail(`${where}: a ${c.rule} case needs "instants"`);
+  if (rule.outcome === 'jumuah' && !c.jumuah) fail(`${where}: a ${c.rule} case needs "jumuah"`);
+  for (const date of Object.keys(c.jumuah ?? {})) {
+    const day = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date || day.getUTCDay() !== 5) fail(`${where}: ${date} is not a Friday`);
+  }
 
   const validate = validators[c.version];
   if (!validate) { fail(`${where}: no schema for version ${c.version}: add it to "schemas" in this file`); continue; }
 
   let raw;
   try { raw = readFileSync(file); } catch { fail(`${where}: ${c.file} does not exist`); continue; }
-  if (parseRules.has(c.rule)) continue;
+  // A document that a parse rule rejects may not be JSON at all. One that it accepts is checked like any other.
+  if (parseRules.has(c.rule) && c.outcome === 'reject') continue;
   let doc;
   try { doc = JSON.parse(raw.toString('utf8')); } catch (e) { fail(`${where}: not JSON: ${e.message}`); continue; }
 
