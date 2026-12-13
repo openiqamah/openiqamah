@@ -1,6 +1,6 @@
 {
   "name": "openiqamah",
-  "version": "0.2.0-draft.0",
+  "version": "0.2.0",
   "description": "Read and validate Open Iqamah feeds: masjid iqamah times. Reference implementation, with no runtime dependencies.",
   "license": "Apache-2.0",
   "homepage": "https://openiqamah.org",

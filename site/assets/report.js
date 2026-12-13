@@ -2,7 +2,7 @@
 // Feed content is untrusted (SPEC rule display-text): it only ever becomes text nodes, never HTML or a URL. The page's
 // Content Security Policy enforces Trusted Types, so an HTML sink would throw rather than run.
 
-import { addDays, congregationsOn, dateIn, jumuahOn, oldestVersion } from '/lib/openiqamah/index.js';
+import { addDays, congregationsOn, dateIn, jumuahOn, oldestVersion, plainText } from '/lib/openiqamah/index.js';
 
 const RULES = 'https://github.com/openiqamah/openiqamah/blob/main/SPEC.md#appendix-a-rules';
 
@@ -38,16 +38,21 @@ function problemList(kind, problems) {
 }
 
 /**
- * Replaces `target`'s content with a report.
+ * Replaces `target`'s content with a report, and returns its headline.
  * `http` is a list of problems with how the feed was served, when it was fetched.
  */
-export function renderReport(target, result, input, now, http = []) {
+export function renderReport(target, result, input, now, http = [], drafts = []) {
   const kind = outcome(result);
   const section = el('section', { class: `report ${kind}`, 'data-outcome': kind, 'data-version': result.version },
     el('h2', {}, HEADLINES[kind]));
   if (result.version) {
     const oldest = result.accepted ? oldestVersion(input) : undefined;
-    section.append(el('p', {}, `It declares version ${result.version}.`,
+    // A rejected feed's version is whatever the document says: shown as text that can't reorder the rest
+    // (display-controls, display-isolate).
+    section.append(el('p', {}, 'It declares version ', el('bdi', {}, plainText(result.version)), '.',
+      drafts.includes(result.version)
+        ? ` That is a draft, which may still change: apps don't read it yet, so don't publish a feed that declares it.`
+        : null,
       oldest && oldest !== result.version
         ? ` It is also valid as ${oldest}: declare ${oldest}, so that more apps can read it (rule oldest-version).`
         : null));
@@ -65,6 +70,7 @@ export function renderReport(target, result, input, now, http = []) {
   if (http.length) section.append(el('h3', {}, 'How it is served'), problemList('http', http));
   if (result.feed) section.append(timesTable(result, now));
   target.replaceChildren(section);
+  return HEADLINES[kind];
 }
 
 const LABELS = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha', jumuah: "Jumu'ah khutbah" };
@@ -94,16 +100,18 @@ function timesTable(result, now) {
     timeZoneName: 'short',
   });
   const rows = [];
-  for (let date = start, n = 0; n < 7 && date <= last; date = addDays(date, 1), n++) {
+  // The loop ends at the last date without asking for the date after it: after 9999-12-31 there is none.
+  for (let date = start, n = 0; n < 7; date = addDays(date, 1), n++) {
     const found = congregationsOn(result, date);
     for (const o of found) {
-      const label = o.kind === 'special' ? o.name : `${LABELS[o.name]}${o.main === false ? ' (additional)' : ''}`;
+      // Text from the feed is isolated, so that right-to-left text can't reorder what is next to it (display-isolate).
+      const label = o.kind === 'special' ? el('bdi', {}, o.name) : `${LABELS[o.name]}${o.main === false ? ' (additional)' : ''}`;
       const [hh, mm] = o.time.split(':');
       const late = Number(hh) >= 24;
       const moved = localParts(zone, o.at) !== `${String(Number(hh) % 24).padStart(2, '0')}:${mm}`;
       rows.push(el('tr', { 'data-date': date, 'data-utc': o.at.toISOString().replace('.000Z', 'Z') },
         el('td', {}, date),
-        el('td', {}, label, o.location ? el('small', {}, o.location) : null, o.note ? el('small', {}, o.note) : null),
+        el('td', {}, label, o.location ? el('small', { dir: 'auto' }, o.location) : null, o.note ? el('small', { dir: 'auto' }, o.note) : null),
         el('td', {}, el('code', {}, o.time), o.iqamah ? el('small', {}, `iqamah ${o.iqamah}`) : null),
         el('td', {}, starts.format(o.at),
           late ? el('small', {}, 'after midnight: the next date') : null,
@@ -111,11 +119,12 @@ function timesTable(result, now) {
         el('td', {}, el('code', {}, o.at.toISOString().slice(0, 16).replace('T', ' ')))));
     }
     const jumuah = jumuahOn(result, date);
-    const say = (text) => rows.push(el('tr', { 'data-date': date }, el('td', {}, date), el('td', { colspan: 4 }, text)));
-    if (jumuah.status === 'cancelled') say(`No Jumu'ah this Friday.${jumuah.note ? ` ${jumuah.note}` : ''}`);
+    const say = (...text) => rows.push(el('tr', { 'data-date': date }, el('td', {}, date), el('td', { colspan: 4 }, ...text)));
+    if (jumuah.status === 'cancelled') say("No Jumu'ah this Friday.", jumuah.note ? [' ', el('bdi', {}, jumuah.note)] : null);
     else if (jumuah.status === 'unknown' && result.unknownJumuahDates.includes(date)) {
       say("Jumu'ah unknown: the feed both cancels and schedules it (rule jumuah-cancel-alone).");
     } else if (!found.length) say('No congregations listed.');
+    if (date >= last) break;
   }
   return el('div', {},
     el('h3', {}, `Times, in ${zone}`),

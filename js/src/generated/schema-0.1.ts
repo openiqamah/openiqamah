@@ -210,31 +210,31 @@ errors++;
 }
 if(data.fajr !== undefined){
 if(!(validate22(data.fajr, {instancePath:instancePath+"/fajr",parentData:data,parentDataProperty:"fajr",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if (vErrors === null) vErrors = validate22.errors; else for (const e of validate22.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
 if(data.dhuhr !== undefined){
 if(!(validate22(data.dhuhr, {instancePath:instancePath+"/dhuhr",parentData:data,parentDataProperty:"dhuhr",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if (vErrors === null) vErrors = validate22.errors; else for (const e of validate22.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
 if(data.asr !== undefined){
 if(!(validate22(data.asr, {instancePath:instancePath+"/asr",parentData:data,parentDataProperty:"asr",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if (vErrors === null) vErrors = validate22.errors; else for (const e of validate22.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
 if(data.maghrib !== undefined){
 if(!(validate22(data.maghrib, {instancePath:instancePath+"/maghrib",parentData:data,parentDataProperty:"maghrib",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if (vErrors === null) vErrors = validate22.errors; else for (const e of validate22.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
 if(data.isha !== undefined){
 if(!(validate22(data.isha, {instancePath:instancePath+"/isha",parentData:data,parentDataProperty:"isha",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if (vErrors === null) vErrors = validate22.errors; else for (const e of validate22.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
@@ -1188,7 +1188,7 @@ errors++;
 const len0 = data12.length;
 for(let i0=0; i0<len0; i0++){
 if(!(validate21(data12[i0], {instancePath:instancePath+"/days/" + i0,parentData:data12,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
+if (vErrors === null) vErrors = validate21.errors; else for (const e of validate21.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
@@ -1220,7 +1220,7 @@ errors++;
 const len1 = data14.length;
 for(let i1=0; i1<len1; i1++){
 if(!(validate29(data14[i1], {instancePath:instancePath+"/jumuah/" + i1,parentData:data14,parentDataProperty:i1,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if (vErrors === null) vErrors = validate29.errors; else for (const e of validate29.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }
@@ -1252,7 +1252,7 @@ errors++;
 const len2 = data16.length;
 for(let i2=0; i2<len2; i2++){
 if(!(validate31(data16[i2], {instancePath:instancePath+"/special/" + i2,parentData:data16,parentDataProperty:i2,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate31.errors : vErrors.concat(validate31.errors);
+if (vErrors === null) vErrors = validate31.errors; else for (const e of validate31.errors) vErrors.push(e);
 errors = vErrors.length;
 }
 }

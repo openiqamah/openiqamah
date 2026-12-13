@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://openiqamah.org/draft/0.2.json",
-  "title": "Open Iqamah feed, version 0.2 (draft)",
-  "description": "A masjid's iqamah times. See SPEC.md. Draft: this schema may change until 0.2 is released.",
+  "$id": "https://openiqamah.org/schema/0.2.json",
+  "title": "Open Iqamah feed, version 0.2",
+  "description": "A masjid's iqamah times. See SPEC.md.",
   "type": "object",
   "required": ["openiqamah", "masjid", "updatedAt", "days"],
   "properties": {

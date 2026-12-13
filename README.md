@@ -8,9 +8,10 @@ TV screen or vendor can read.
 Adhan times can be calculated anywhere. Iqamah times can't: each masjid decides them. Open Iqamah gives every masjid
 one place to publish them, and every app one way to read them, whichever vendor or process the masjid uses.
 
-**Status:** draft 0.1, released 2026-12-07. 0.1 will not change; expect new versions before 1.0, each at
-its own permanent URL ([versioning](SPEC.md#7-versioning)). [`SPEC.md`](SPEC.md) is now the draft of 0.2, open for
-comments; the 0.1 text is at [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
+**Status:** 0.2, released 2026-12-08. Released versions never change; expect new versions before 1.0, each at
+its own permanent URL ([versioning](SPEC.md#7-versioning)). The 0.2 text is at
+[tag `v0.2`](https://github.com/openiqamah/openiqamah/blob/v0.2/SPEC.md), and 0.1's at
+[tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md). [SPEC.md](SPEC.md) here is the draft of 0.3.
 
 ## For a masjid's website volunteer
 
@@ -38,16 +39,16 @@ Cover the next 30 to 60 days, use 24-hour times in your masjid's time zone, and 
 To make the file from a spreadsheet of times, use the [converter](https://openiqamah.org/convert/); to serve it from
 your host, see [how to publish](https://openiqamah.org/publish/); to check it, use the
 [validator](https://openiqamah.org/validator/).
-[`site/examples/full.json`](site/examples/full.json) shows every field, including Jumu'ah, special prayers and adhan times.
+[`site/examples/full.json`](site/examples/full.json) shows the fields of 0.1, including Jumu'ah, special prayers and
+adhan times. [`conformance/cases/0.2/full.json`](conformance/cases/0.2/full.json) adds what 0.2 added: more than one
+congregation for a prayer, a Friday with no Jumu'ah, and times after midnight.
 
 ## Contents
 
-- [`SPEC.md`](SPEC.md): the format, how to publish and read it, security and privacy. This is the draft of 0.2;
-  the 0.1 text is at [tag `v0.1`](https://github.com/openiqamah/openiqamah/blob/v0.1/SPEC.md).
-- [`site/schema/0.1.json`](site/schema/0.1.json): JSON Schema to validate a feed, published at
-  `https://openiqamah.org/schema/0.1.json`.
+- [`SPEC.md`](SPEC.md): the format, how to publish and read it, security and privacy.
+- [`site/schema/0.2.json`](site/schema/0.2.json): JSON Schema to validate a feed, published at
+  `https://openiqamah.org/schema/0.2.json`. Earlier versions' schemas are beside it, at their own URLs.
 - [`site/examples/`](site/examples): valid feeds, and in `site/examples/invalid/` feeds that must be rejected.
-- [`site/draft/0.2.json`](site/draft/0.2.json): the draft 0.2 schema, which may change until 0.2 is released.
 - [`conformance/`](conformance): test feeds for every rule, and the result an implementation must reach.
 - [`directory/`](directory): how a masjid's website is added to the directory at `https://openiqamah.org/directory.json`.
 - [`js/`](js): the reference implementation, a TypeScript library and command line with no runtime dependencies
@@ -56,15 +57,19 @@ your host, see [how to publish](https://openiqamah.org/publish/); to check it, u
 - [`docs/decisions/`](docs/decisions): why the format is the way it is, where that isn't obvious.
 - [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 
-Check a feed in your browser with the [validator](https://openiqamah.org/validator/), or against the schema with:
+Check a feed in your browser with the [validator](https://openiqamah.org/validator/), or against the schema of the
+version it declares, here 0.2:
 
 ```bash
-curl -fsSO https://openiqamah.org/schema/0.1.json
+curl -fsSO https://openiqamah.org/schema/0.2.json
 ```
 
 ```bash
-npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s 0.1.json -d your-feed.json
+npx --yes ajv-cli@5.0.0 validate --spec=draft2020 -s 0.2.json -d your-feed.json
 ```
+
+A schema checks the shape only. The validator, and the libraries in `js/` and `python/`, also check what a schema
+can't: real dates, the order of days, time zone names and the rest of [SPEC §4.3](SPEC.md#43-checking-a-document).
 
 ## Contributing
 

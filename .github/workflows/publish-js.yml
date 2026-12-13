@@ -2,8 +2,11 @@ name: publish-js
 
 # Publishes js/ to npm as "openiqamah" when a tag js-<version> is pushed, with npm trusted publishing: npm trusts
 # this workflow through OpenID Connect, so no npm token is stored anywhere, and the package gets a provenance
-# attestation that links it to this run. Before the first release, on npmjs.com: add this repository and workflow
-# as the package's trusted publisher. In this repository's settings: give the "npm" environment a required reviewer.
+# attestation that links it to this run. Before the first release, on npmjs.com: add this repository, this workflow
+# and the "npm" environment as the package's trusted publisher. In this repository's settings: give the "npm"
+# environment a required reviewer and let only js-* tags deploy to it, and add a tag ruleset so that only maintainers
+# can create js-* tags. A tag runs this file as it is in the tagged commit, so the checks below protect nothing by
+# themselves: the environment that npm requires, and its reviewer, do.
 
 on:
   push:

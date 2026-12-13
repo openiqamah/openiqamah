@@ -79,6 +79,8 @@ node test/site.mjs https://<preview>.openiqamah.pages.dev
   may change at any time until it's released.
 - **Never add a draft to `site/schema/`.** Everything there is published at its permanent URL, and once its line is
   in `SHA256SUMS` CI won't let it change.
+- The libraries read the draft only when asked to (`draft: true`, `draft=True`, `--draft`), so that a library
+  release never reads a version that may still change. The conformance suite and the validator page read it.
 - Every requirement (MUST, SHOULD) gets a rule ID in brackets, such as [`days-order`], and a row in SPEC Appendix A.
   A rule that can be checked on a document needs at least one case in [`conformance/`](conformance).
   `node conformance/lint.mjs` checks both.
@@ -88,8 +90,10 @@ node test/site.mjs https://<preview>.openiqamah.pages.dev
 A released schema never changes: CI fails if its line in `site/schema/SHA256SUMS` changes or disappears. In one pull
 request:
 
-1. Copy the draft to `site/schema/<version>.json` and change its `$id` to
-   `https://openiqamah.org/schema/<version>.json`.
+1. Move the draft to `site/schema/<version>.json`, so that `site/draft/<version>.json` is gone. In the file, change
+   `$id` to `https://openiqamah.org/schema/<version>.json`, remove "(draft)" from `title`, and remove the sentence
+   about the draft from `description`. Once its line is in `SHA256SUMS` the file can't be changed, so read it once
+   more first. `node conformance/lint.mjs` fails if a released schema still calls itself a draft.
 2. From 1.0, also build its reader schema. In `site/schema/`, run
    `jq --arg v <version> -f reader.jq <version>.json > <version>-reader.json`.
 3. For each new file, in `site/schema/`, run `sha256sum <file> >> SHA256SUMS`.
@@ -100,11 +104,17 @@ request:
      Cache-Control: public, max-age=31536000, immutable
    ```
 
-5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning), and update the status lines in `SPEC.md`,
+5. Add a row to the table in [SPEC.md §7](SPEC.md#7-versioning). In `SPEC.md`, also update the status line at the
+   top, the schema's URL at the start of §3, and the paragraph about the draft in §7. Update the status lines in
    `README.md` and `site/index.html`, and `CHANGELOG.md`.
-6. Point the libraries at the released schema: regenerate `js/src/generated` and `site/lib`, and copy the schema to
+6. Point the libraries at the released schema: move the version from `DRAFTS` to `SCHEMAS` in `js/src/check.ts`
+   and `python/src/openiqamah/_check.py`, change its path to `site/schema/` in `js/scripts/generate.mjs` and
+   `conformance/lint.mjs`, regenerate `js/src/generated` and `site/lib`, and copy the schema to
    `python/src/openiqamah/data/schema-<version>.json`.
 
 After it merges, an editor tags the merge commit `v<version>` (tags starting with `v` are reserved for versions of the
 format) and pushes the tag. Libraries have their own tags, from `main` only: `js-<version>` publishes `js/` to npm, and `py-<version>`
 publishes `python/` to PyPI. The `live` workflow then checks that openiqamah.org serves the new schema unchanged.
+
+Then create the GitHub release for the tag **as a draft**, attach the new schema files and `site/schema/SHA256SUMS`,
+and only then publish it. Releases in this repository are immutable: once one is published, files can't be added to it.

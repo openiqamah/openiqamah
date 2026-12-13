@@ -9,20 +9,36 @@ import type { Calculation, Day, Feed, Jumuah, Masjid, Prayer, PrayerName } from 
 
 /** Reads CSV (RFC 4180): quoted fields with doubled quotes, CRLF or LF line ends, a byte order mark ignored. */
 export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
+  return parseCsvLines(text).map((row) => row.cells);
+}
+
+/** As parseCsv, with the line of the file each row starts on: blank lines, and line breaks inside quotes, count. */
+function parseCsvLines(text: string): { cells: string[]; line: number }[] {
+  const rows: { cells: string[]; line: number }[] = [];
   let row: string[] = [];
   let field = '';
   let quoted = false;
   let fieldStart = true;
+  let line = 1;
+  let rowLine = 1;
   const endField = () => {
     row.push(field);
     field = '';
     fieldStart = true;
   };
+  const endRow = () => {
+    endField();
+    rows.push({ cells: row, line: rowLine });
+    row = [];
+  };
   for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
     const c = text[i] as string;
+    const lineEnd = c === '\n' || c === '\r';
+    if (lineEnd && c === '\r' && text[i + 1] === '\n') i++;
+    if (lineEnd) line++;
     if (quoted) {
-      if (c !== '"') field += c;
+      if (lineEnd) field += text[i] === '\n' && c === '\r' ? '\r\n' : c;
+      else if (c !== '"') field += c;
       else if (text[i + 1] === '"') {
         field += '"';
         i++;
@@ -31,22 +47,17 @@ export function parseCsv(text: string): string[][] {
       quoted = true;
       fieldStart = false;
     } else if (c === ',') endField();
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      endField();
-      rows.push(row);
-      row = [];
+    else if (lineEnd) {
+      endRow();
+      rowLine = line;
     } else {
       field += c;
       fieldStart = false;
     }
   }
   if (quoted) throw new SyntaxError('A quoted field is not closed.');
-  if (!fieldStart || row.length) {
-    endField();
-    rows.push(row);
-  }
-  return rows.filter((r) => r.some((f) => f.trim() !== ''));
+  if (!fieldStart || row.length) endRow();
+  return rows.filter((r) => r.cells.some((f) => f.trim() !== ''));
 }
 
 export type DateFormat = 'YYYY-MM-DD' | 'MM/DD/YYYY' | 'DD/MM/YYYY';
@@ -112,21 +123,20 @@ const DAY = 24 * 60;
 export function fromSalahApi(csv: string, options: SalahApiOptions): SalahApiResult {
   const problems: string[] = [];
   const format = options.dateFormat ?? 'YYYY-MM-DD';
-  let rows: string[][];
+  let rows: { cells: string[]; line: number }[];
   try {
-    rows = parseCsv(csv);
+    rows = parseCsvLines(csv);
   } catch (e) {
     rows = [];
     problems.push((e as Error).message);
   }
-  const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
+  const header = (rows[0]?.cells ?? []).map((h) => h.trim().toLowerCase());
   const column = (name: string) => header.indexOf(name);
-  if (rows.length && column('day') < 0) problems.push('Line 1: there is no "day" column. Is the first line the column names?');
+  if (rows[0] && column('day') < 0) problems.push(`Line ${rows[0].line}: there is no "day" column. Is the first line the column names?`);
 
   const byDate = new Map<string, Day>();
   if (column('day') >= 0) {
-    rows.slice(1).forEach((cells, index) => {
-      const line = index + 2;
+    rows.slice(1).forEach(({ cells, line }) => {
       const cell = (name: string) => cells[column(name)]?.trim() ?? '';
       const date = readDate(cell('day'), format);
       if (!date) return problems.push(`Line ${line}: "${cell('day')}" is not a date written ${format}.`);

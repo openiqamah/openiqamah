@@ -42,7 +42,10 @@ jobs:
         working-directory: site/schema
         run: |
           fail=0
-          while read -r sum file; do
+          checked=0
+          # "|| [ -n ... ]": the last line counts when the file doesn't end with a line break. It is the newest release.
+          while read -r sum file || [ -n "$sum" ]; do
+            [ -n "$sum" ] || continue
             file=${file#\*}
             url="https://openiqamah.org/schema/$file"
             if ! curl -fsS --max-time 20 -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/body" "$url"; then
@@ -52,8 +55,13 @@ jobs:
             [ "$got" = "$sum" ] || { echo "::error::$url has hash $got, expected $sum"; fail=1; }
             grep -qi '^access-control-allow-origin: \*' "$RUNNER_TEMP/headers" || { echo "::error::$url lacks Access-Control-Allow-Origin: *"; fail=1; }
             grep -qi '^cache-control: .*immutable' "$RUNNER_TEMP/headers" || { echo "::error::$url is not cached as immutable"; fail=1; }
+            # Pages sends these two by itself, so site/_headers doesn't set them: this is what notices if it stops.
+            grep -qi '^x-content-type-options: *nosniff' "$RUNNER_TEMP/headers" || { echo "::error::$url lacks X-Content-Type-Options: nosniff"; fail=1; }
+            grep -qi '^referrer-policy: *[a-z]' "$RUNNER_TEMP/headers" || { echo "::error::$url lacks Referrer-Policy"; fail=1; }
+            checked=$((checked + 1))
             echo "checked $url"
           done < SHA256SUMS
+          [ "$checked" -gt 0 ] || { echo "::error::site/schema/SHA256SUMS lists no schema: nothing was checked"; fail=1; }
           exit "$fail"
 
   site:

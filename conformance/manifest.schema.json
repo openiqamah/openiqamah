@@ -43,6 +43,13 @@
           "propertyNames": { "$ref": "#/$defs/pointer" },
           "additionalProperties": { "$ref": "#/$defs/instant" }
         },
+        "jumuah": {
+          "description": "Fridays, and the khutbah times of the Jumu'ah shown on each, in the document's order: none for a Friday the feed does not cover, or with no Jumu'ah (SPEC 3.6).",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "additionalProperties": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$" } }
+        },
         "pad": { "description": "Append spaces to the document until it is this many bytes.", "type": "integer", "minimum": 1 },
         "description": { "type": "string" }
       },

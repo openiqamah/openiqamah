@@ -48,10 +48,15 @@ jobs:
             echo
             node directory/render.mjs "$dir/results.json"
           } > "$RUNNER_TEMP/body.md"
+          # How many websites were checked and problems found in the file: none when the pull request doesn't touch
+          # the directory. The check also runs for changes to the checker and the library.
+          found=$(jq '((.results // []) | length) + ((.lint // []) | length)' "$dir/results.json" 2>/dev/null || echo 1)
           existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" \
             --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+          elif [ "$found" = 0 ]; then
+            echo "The pull request adds no website and the file has no problems: nothing to say."
           else
             gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
           fi

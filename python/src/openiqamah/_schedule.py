@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from ._check import PRAYERS, SCHEMAS, CheckResult
+from ._check import PRAYERS, SCHEMAS, CheckResult, as_input
 from ._json import JsonError, decode_utf8, parse_ijson
-from ._time import add_days, date_in, resolve_time, weekday
+from ._time import add_days, date_in, day_number, resolve_time, weekday
 
 _FRIDAY = 5
 
@@ -40,7 +40,10 @@ class JumuahStatus:
 
 
 def jumuah_on(result: CheckResult, date: str) -> JumuahStatus:
-    """Jumu'ah on a date: dated entries for it replace the regular weekly schedule (SPEC 3.6)."""
+    """
+    Jumu'ah on a date (SPEC 3.6). Entries with that date replace the regular weekly schedule. The regular schedule
+    applies only from the first date in `days` to the last: outside them the feed doesn't say.
+    """
     feed = result.feed
     if weekday(date) != _FRIDAY:
         return JumuahStatus("not-friday")
@@ -50,42 +53,49 @@ def jumuah_on(result: CheckResult, date: str) -> JumuahStatus:
     dated = [j for j in every if j.get("date") == date]
     if dated and dated[0]["khutbah"] is None:
         return JumuahStatus("cancelled", note=dated[0].get("note"))
-    entries = dated or [j for j in every if "date" not in j]
-    return JumuahStatus("held", entries) if entries else JumuahStatus("unknown")
+    if dated:
+        return JumuahStatus("held", dated)
+    covered = feed["days"][0]["date"] <= date <= feed["days"][-1]["date"]
+    regular = [j for j in every if "date" not in j] if covered else []
+    return JumuahStatus("held", regular) if regular else JumuahStatus("unknown")
 
 
 def congregations_on(result: CheckResult, date: str) -> list[Occurrence]:
     """
     Every congregation on a date, in order. Daily prayers come only from `days`: a date the feed doesn't have has none
-    (rule no-extrapolation). Jumu'ah follows `jumuah_on`.
+    (rule no-extrapolation). Jumu'ah follows `jumuah_on`. A congregation at an instant outside the years 0001 to 9999,
+    which a datetime cannot hold, is left out.
     """
     feed = result.feed
     if feed is None:
         return []
     zone = feed["masjid"]["timezone"]
     found: list[Occurrence] = []
+
+    def add(kind: Literal["prayer", "jumuah", "special"], name: str, time: str, **more: Any) -> None:
+        try:
+            at = resolve_time(date, time, zone)
+        except ValueError:
+            return
+        found.append(Occurrence(kind, name, date, time, at, **more))
+
     day = next((d for d in feed["days"] if d["date"] == date), None)
     for name in PRAYERS:
         prayer = day.get(name) if day else None
         if not prayer or prayer["iqamah"] is None:
             continue
-        found.append(Occurrence("prayer", name, date, prayer["iqamah"], resolve_time(date, prayer["iqamah"], zone), main=True))
+        add("prayer", name, prayer["iqamah"], main=True)
         for c in prayer.get("additional", []):
-            found.append(Occurrence("prayer", name, date, c["iqamah"], resolve_time(date, c["iqamah"], zone),
-                                    main=False, location=c.get("location"), note=c.get("note")))
+            add("prayer", name, c["iqamah"], main=False, location=c.get("location"), note=c.get("note"))
     jumuah = jumuah_on(result, date)
     if jumuah.status == "held":
         for j in jumuah.entries:
-            if j["khutbah"] is None:
-                continue
-            found.append(Occurrence("jumuah", "jumuah", date, j["khutbah"], resolve_time(date, j["khutbah"], zone),
-                                    location=j.get("location"), note=j.get("note"), iqamah=j.get("iqamah")))
+            if j["khutbah"] is not None:
+                add("jumuah", "jumuah", j["khutbah"], location=j.get("location"), note=j.get("note"), iqamah=j.get("iqamah"))
     for s in feed.get("special", []):
-        if s["date"] != date:
-            continue
-        for time in s["times"]:
-            found.append(Occurrence("special", s["name"], date, time, resolve_time(date, time, zone),
-                                    location=s.get("location"), note=s.get("note")))
+        if s["date"] == date:
+            for time in s["times"]:
+                add("special", s["name"], time, location=s.get("location"), note=s.get("note"))
     return sorted(found, key=lambda o: o.at)
 
 
@@ -94,44 +104,55 @@ def next_congregation(result: CheckResult, now: datetime) -> Occurrence | None:
     feed = result.feed
     if feed is None:
         return None
-    if now.tzinfo is None:
+    if now.utcoffset() is None:
         raise ValueError("now must be an aware datetime")
     # Only the feed's own dates, and Fridays for the regular Jumu'ah, can have a congregation: looking at every date in
     # between would take millions of steps for a feed with a date far in the future.
     dated = {d["date"] for d in feed["days"]} | {s["date"] for s in feed.get("special", [])}
     dated |= {j["date"] for j in feed.get("jumuah", []) if "date" in j}
-    if not dated:
-        return None
-    last = max(dated)
     # From yesterday: an entry for yesterday at 24:30 is tonight.
-    start = add_days(date_in(feed["masjid"]["timezone"], now), -1)
+    today = day_number(date_in(feed["masjid"]["timezone"], now))
+    start = add_days("1970-01-01", today - 1) if today > day_number("0000-01-01") else "0000-01-01"
     dates = sorted(d for d in dated if d >= start)
+    # The Fridays from `start` to the last date in `days` that have no entry of their own: each has the regular Jumu'ah.
+    first_day, last_day = feed["days"][0]["date"], feed["days"][-1]["date"]
     regular = any("date" not in j for j in feed.get("jumuah", []))
-    # The Fridays from `start` up to `last` that have no date of their own: each has the regular Jumu'ah. Dates are
-    # compared as text, so a year past 9999 ends the walk too.
-    friday = add_days(start, (_FRIDAY - weekday(start)) % 7) if regular else None
-
-    def next_friday() -> str | None:
-        nonlocal friday
-        while friday is not None and len(friday) == 10 and friday <= last and friday in dated:
-            friday = add_days(friday, 7)
-        return friday if friday is not None and len(friday) == 10 and friday <= last else None
-
+    begin = max(start, first_day)
+    end = day_number(last_day)
+    friday = day_number(begin) + (_FRIDAY - weekday(begin)) % 7 if regular and begin <= last_day else end + 1
     k = 0
-    while True:
-        f = next_friday()
+
+    def next_date() -> str | None:
+        """The next date to look at: the earlier of the next date with an entry, and the next Friday without one."""
+        nonlocal friday, k
+        regular_friday = None
+        while friday <= end and regular_friday is None:
+            date = add_days("1970-01-01", friday)
+            if date not in dated:
+                regular_friday = date
+            friday += 7
         d = dates[k] if k < len(dates) else None
-        if f is not None and (d is None or f < d):
-            date = f
-            friday = add_days(f, 7)
-        elif d is not None:
-            date = d
+        if regular_friday is not None and (d is None or regular_friday < d):
+            return regular_friday
+        if regular_friday is not None:
+            friday -= 7  # not used yet: look at it again next time
+        if d is not None:
             k += 1
-        else:
-            return None
-        upcoming = next((o for o in congregations_on(result, date) if o.at > now), None)
-        if upcoming:
-            return upcoming
+        return d
+
+    def upcoming(date: str) -> Occurrence | None:
+        return next((o for o in congregations_on(result, date) if o.at > now), None)
+
+    date = next_date()
+    while date is not None:
+        following = next_date()
+        found = upcoming(date)
+        if found:
+            # A time from 24:00 is on the next date, where an earlier congregation of that date may come before it.
+            tomorrow = upcoming(following) if following is not None and day_number(following) == day_number(date) + 1 else None
+            return tomorrow if tomorrow and tomorrow.at < found.at else found
+        date = following
+    return None
 
 
 def oldest_version(document: bytes | str) -> str | None:
@@ -139,6 +160,7 @@ def oldest_version(document: bytes | str) -> str | None:
     The oldest version whose schema the document is valid in, read as that version (rule oldest-version): what a
     producer should declare. None when it is valid in none.
     """
+    document = as_input(document)
     try:
         doc = parse_ijson(document if isinstance(document, str) else decode_utf8(document))
     except JsonError:

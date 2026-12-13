@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { FetchError, feedLinks, fetchFeed, findFeed, isPublicAddress } from '../dist/fetch.js';
+import { FetchError, NoFeedError, feedLinks, fetchFeed, findFeed, isPublicAddress } from '../dist/fetch.js';
 
 test('isPublicAddress', () => {
   const allowed = ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '2002:808:808::1'];
@@ -161,10 +161,57 @@ test('feedLinks reads Link headers and <link> elements whose rel includes iqamah
   assert.deepEqual(feedLinks('<head><!-- <link rel="iqamah" href="https://a.example/f.json">'), []);
 });
 
+test('feedLinks reads the head as a browser does: nothing from scripts, text or the body', () => {
+  const evil = '<link rel="iqamah" href="https://evil.example/f.json">';
+  const real = '<link rel="iqamah" href="https://real.example/f.json">';
+  const none = [
+    `<html><head><title>x</title><div class="comments">${evil}</div>`, // no </head>: the body starts at <div>
+    `<head><script type="application/ld+json">{"name":"${evil}"}</script></head>`,
+    `<head><script><!-- <script> </script> ${evil} --></script></head>`, // "</script>" inside "<!--<script>" is text
+    `<head><style>/* ${evil} */</style><title>${evil}</title><noscript>${evil}</noscript></head>`,
+    `<head><meta name="description" content='>${evil}'></head>`.replace(evil, evil.replaceAll('"', '&quot;')),
+    `<head>Welcome ${evil}</head>`, // text ends the head
+    `<head><template>${evil}</template></head>`,
+    `<head></head><body>${evil}</body>`,
+    `<head><!-- ${evil} --!> <!--> <!---></head><body>${evil}`,
+    `<head><linK rel="iqamah" href="https://evil.example/f.json"></head>`, // a Kelvin sign is not a "k"
+    `<head><link rel="iqamah x" href="https://evil.example/f.json"></head>`, // nor a no-break space a space
+    `<head><link rel="iqamah" data-x="${'x'}" href`, // the page ends inside the tag
+  ];
+  for (const html of none) assert.deepEqual(feedLinks(html), [], html);
+  const one = [
+    `<!doctype html><title>x</title>${real}<p>Hello`, // no <html>, <head> or <body> tags at all
+    `﻿<html><head><meta content="a > b">${real}</head>`,
+    `<head><script>if (a < b) document.write("<link>")</script>${real}</head>`,
+    `<head><script><!-- old browsers \n//--></script>${real}</head>`,
+    `<head><title>a</TITLE >${real}</head>`,
+    `<head></head>${real}<body>`, // the parser moves it into the head
+    `<head><link data-note="a>b" rel="x iqamah\ty" href=" https://real.example/f.json\n"><link rel=IQAMAH href=https://real.example/f.json /></head>`,
+  ];
+  for (const html of one) assert.deepEqual(feedLinks(html), ['https://real.example/f.json'], html);
+  // Character references: numbers and the five names; none of them can fail.
+  assert.deepEqual(feedLinks('<link rel=iqamah href="https://a.example/?a=1&amp;b=&#50;&#x33;&apos;&#0;&#xD800;&#99999999;&apoſ;">'),
+    ['https://a.example/?a=1&b=23\'���&apoſ;']);
+});
+
+test('feedLinks reads Link headers as RFC 8288 writes them', () => {
+  const f = 'https://a.example/f.json';
+  assert.deepEqual(feedLinks('', `<${f}>; title="a, b; c"; rel="iqamah"`), [f]);
+  assert.deepEqual(feedLinks('', `</style.css>; rel=preload; as=style , <${f}> ;REL = "alternate IQAMAH"`), [f]);
+  // "<...>" inside a quoted value is not a link.
+  assert.deepEqual(feedLinks('', `</a.css>; rel=preload; title="x, <https://evil.example/f.json>; rel=iqamah"`), []);
+  assert.deepEqual(feedLinks('', `</a.css>; title="say \\"hi\\", <https://evil.example/f.json>; rel=iqamah"; rel=x`), []);
+  // Only the first rel of a link counts.
+  assert.deepEqual(feedLinks('', `<${f}>; rel=preload; rel=iqamah`), []);
+  assert.deepEqual(feedLinks('', `<${f}>; rel="iqamah`), []);
+});
+
 test('feedLinks takes linear time', () => {
   const link = '<link rel="iqamah" href="https://a.example/f.json">';
   for (const [html, header] of [['<!--'.repeat(100_000) + link, ''], ['<link'.repeat(100_000), ''],
-    ['<link ' + 'a=b '.repeat(100_000), ''], ['', '<'.repeat(200_000)], ['', '<a>' + '; x'.repeat(100_000)]]) {
+    ['<link ' + 'a=b '.repeat(100_000), ''], ['', '<'.repeat(200_000)], ['', '<a>' + '; x'.repeat(100_000)],
+    ['<script>' + '<!--<script>'.repeat(100_000), ''], ['<title>' + '</titl'.repeat(100_000), ''],
+    ['<link a="' + '" a="'.repeat(100_000), ''], ['', '<a>; x="' + '\\"'.repeat(100_000)]]) {
     const started = performance.now();
     feedLinks(html, header);
     assert.ok(performance.now() - started < 1000, `${html.slice(0, 20)} ${header.slice(0, 20)}`);
@@ -202,3 +249,78 @@ test('findFeed: the well-known URL first, then the one link on the home page', a
   await assert.rejects(findFeed('http://feed.test/', local()), refusedBy('ssrf'));
 });
 
+
+test('a response that is not the feed is not read: its connection is closed', async () => {
+  // A 404 whose body never ends.
+  let closed;
+  const gone = new Promise((resolve) => (closed = resolve));
+  routes.set('/endless', (req, res) => {
+    res.writeHead(404, { 'content-type': 'text/html' });
+    const timer = setInterval(() => res.write('x'.repeat(65536)), 5);
+    res.on('close', () => { clearInterval(timer); closed(); });
+  });
+  await assert.rejects(fetchFeed(url('/endless'), local()), (e) => e instanceof FetchError && e.status === 404);
+  await Promise.race([gone, new Promise((_, fail) => setTimeout(() => fail(new Error('the connection stayed open')), 2000).unref())]);
+});
+
+test('a 304 that was not asked for is an error', async () => {
+  routes.set('/always-304', (req, res) => res.writeHead(304).end());
+  await assert.rejects(fetchFeed(url('/always-304'), local()), /304/);
+  assert.equal((await fetchFeed(url('/always-304'), local({ lastModified: 'Mon, 07 Dec 2026 15:00:00 GMT' }))).status, 304);
+});
+
+test('an address that refuses the connection is skipped for the next one', async () => {
+  // Nothing listens on 127.0.0.2: the server is on 127.0.0.1 only.
+  routes.set('/feed', (req, res) => res.writeHead(200).end('{"ok":true}'));
+  const both = local({ resolve: async () => ['127.0.0.2', '127.0.0.1'], isAllowed: () => true });
+  assert.equal((await fetchFeed(url('/feed'), both)).status, 200);
+  await assert.rejects(fetchFeed(url('/feed'), local({ resolve: async () => ['127.0.0.2'], isAllowed: () => true })), FetchError);
+});
+
+test('findFeed: a well-known URL that fails is a failed fetch, not a reason to follow the home page link', async () => {
+  const seen = [];
+  const feed = (req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end('{"openiqamah":"0.2"}');
+  routes.set('/elsewhere.json', feed);
+  routes.set('/', (req, res) => {
+    seen.push(req.headers['if-none-match'] ?? null);
+    res.writeHead(200, { 'content-type': 'text/html' }).end(`<link rel="iqamah" href="${url('/elsewhere.json')}">`);
+  });
+  const site = `https://feed.test:${port}`;
+  for (const status of [500, 503, 429, 408]) {
+    routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(status).end());
+    await assert.rejects(findFeed(site, local()), (e) => e instanceof FetchError && !(e instanceof NoFeedError) && e.status === status);
+  }
+  routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(302, { location: `http://feed.test:${port}/feed` }).end());
+  await assert.rejects(findFeed(site, local()), refusedBy('ssrf'));
+  routes.set('/.well-known/iqamah.json', () => {});
+  await assert.rejects(findFeed(site, local({ timeoutMs: 200 })), refusedBy('ssrf'));
+  assert.deepEqual(seen, [], 'the home page was not asked');
+
+  // Answers that say "there is nothing here" lead to the home page.
+  for (const status of [404, 410, 403]) {
+    routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(status).end());
+    assert.equal((await findFeed(site, local({ etag: '"v1"' }))).via, 'home-link');
+  }
+  // So does a page, even one larger than a feed may be. A feed that large is still the feed, and is refused.
+  routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(200).end(`<html>${' '.repeat(1_100_000)}</html>`));
+  assert.equal((await findFeed(site, local())).via, 'home-link');
+  routes.set('/.well-known/iqamah.json', (req, res) => res.writeHead(200).end(`{"x-pad":"${' '.repeat(1_100_000)}"}`));
+  await assert.rejects(findFeed(site, local()), refusedBy('size-limit'));
+  // The ETag is the feed's: the home page is never asked whether it matches.
+  assert.deepEqual(seen, [null, null, null, null]);
+});
+
+test('findFeed: NoFeedError when the website has no feed, another FetchError when a fetch failed', async () => {
+  const site = `https://feed.test:${port}`;
+  routes.delete('/.well-known/iqamah.json');
+  routes.set('/', (req, res) => res.writeHead(200).end('<html><head></head></html>'));
+  await assert.rejects(findFeed(site, local()), NoFeedError);
+  routes.delete('/');
+  await assert.rejects(findFeed(site, local()), NoFeedError);
+  routes.set('/', (req, res) => res.writeHead(503).end());
+  await assert.rejects(findFeed(site, local()), (e) => e instanceof FetchError && !(e instanceof NoFeedError) && e.status === 503);
+  // A link that is not followed: the feed it points to failed, which is not "no feed".
+  routes.set('/', (req, res) => res.writeHead(200).end(`<link rel="iqamah" href="${url('/down.json')}">`));
+  routes.set('/down.json', (req, res) => res.writeHead(500).end());
+  await assert.rejects(findFeed(site, local()), (e) => e instanceof FetchError && !(e instanceof NoFeedError) && e.status === 500);
+});

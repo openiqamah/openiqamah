@@ -20,7 +20,7 @@
   <h2>1. Your times</h2>
   <p>A CSV file with a first line of column names, as <a href="https://github.com/salahapi/salahapi-specification">SalahAPI</a>
     publishes it (SPEC §8). Any of the time columns can be left out or empty.</p>
-  <pre><code>day,fajr_athan,fajr_iqama,sunrise,dhuhr_athan,dhuhr_iqama,asr_athan,asr_iqama,maghrib_athan,maghrib_iqama,isha_athan,isha_iqama
+  <pre><code id="example">day,fajr_athan,fajr_iqama,sunrise,dhuhr_athan,dhuhr_iqama,asr_athan,asr_iqama,maghrib_athan,maghrib_iqama,isha_athan,isha_iqama
 2026-12-11,05:49,06:15,07:11,11:52,12:30,14:20,14:45,16:31,16:36,17:52,20:00</code></pre>
   <p class="hint">Times can be <code>17:52</code>, <code>17:52:00</code> or <code>5:52 PM</code>. A Maghrib or Isha time
     after midnight, such as <code>00:15</code>, is written <code>24:15</code> in the feed.</p>
@@ -78,16 +78,18 @@
 
   <div id="result" hidden>
     <h2>3. Your feed</h2>
-    <div class="row">
-      <button id="download" type="button" class="primary">Download iqamah.json</button>
-      <button id="copy" type="button">Copy</button>
+    <div id="usable">
+      <div class="row">
+        <button id="download" type="button" class="primary">Download iqamah.json</button>
+        <button id="copy" type="button">Copy</button>
+      </div>
+      <div class="field">
+        <label for="output">iqamah.json</label>
+        <textarea id="output" readonly spellcheck="false"></textarea>
+      </div>
+      <p>Publish it at <code>/.well-known/iqamah.json</code> on your website: see <a href="/publish/">how to publish</a>.
+        Then check it is served right with the <a href="/validator/">validator</a>.</p>
     </div>
-    <div class="field">
-      <label for="output">iqamah.json</label>
-      <textarea id="output" readonly spellcheck="false"></textarea>
-    </div>
-    <p>Publish it at <code>/.well-known/iqamah.json</code> on your website: see <a href="/publish/">how to publish</a>.
-      Then check it is served right with the <a href="/validator/">validator</a>.</p>
     <div id="report"></div>
   </div>
 </main>

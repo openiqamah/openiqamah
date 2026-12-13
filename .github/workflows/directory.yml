@@ -79,6 +79,11 @@ jobs:
         run: |
           results="$RUNNER_TEMP/results/results.json"
           title="Directory: websites without a usable feed"
+          # When the file itself has problems, no website was checked: that is not "every website passes". The issue
+          # stays as it is, and the failed check above is what tells the maintainers.
+          if [ "$(jq '.lint | length' "$results")" != 0 ]; then
+            echo "::error::site/directory.json has problems, so its websites were not checked. The issue is left as it is."; exit 1
+          fi
           failing=$(jq '[.results[] | select(.ok != true)] | length' "$results")
           number=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq "[.[] | select(.title == \"$title\")][0].number // empty")

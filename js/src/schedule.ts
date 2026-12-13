@@ -1,8 +1,8 @@
 // What a checked feed says about a given date: congregations with their instants, and Jumu'ah.
 
-import { SCHEMAS } from './check.js';
+import { SCHEMAS, asInput } from './check.js';
 import { JsonError, decodeUtf8, parseIJson } from './json.js';
-import { addDays, dateIn, resolveTime, weekday } from './time.js';
+import { addDays, dateIn, dayNumber, resolveTime, weekday } from './time.js';
 import { PRAYERS } from './types.js';
 import type { CheckResult, DateString, Feed, Jumuah, PrayerName, Time } from './types.js';
 
@@ -32,7 +32,10 @@ export type JumuahStatus =
   | { status: 'unknown' }
   | { status: 'not-friday' };
 
-/** Jumu'ah on a date: dated entries for it replace the regular weekly schedule (SPEC §3.6). */
+/**
+ * Jumu'ah on a date (SPEC §3.6). Entries with that date replace the regular weekly schedule. The regular schedule
+ * applies only from the first date in `days` to the last: outside them the feed doesn't say.
+ */
 export function jumuahOn(result: CheckResult, date: DateString): JumuahStatus {
   const feed = result.feed;
   if (weekday(date) !== FRIDAY) return { status: 'not-friday' };
@@ -41,8 +44,10 @@ export function jumuahOn(result: CheckResult, date: DateString): JumuahStatus {
   const dated = all.filter((j) => j.date === date);
   const first = dated[0];
   if (first?.khutbah === null) return first.note === undefined ? { status: 'cancelled' } : { status: 'cancelled', note: first.note };
-  const entries = dated.length ? dated : all.filter((j) => j.date === undefined);
-  return entries.length ? { status: 'held', entries } : { status: 'unknown' };
+  if (dated.length) return { status: 'held', entries: dated };
+  const covered = date >= (feed.days[0]?.date ?? '') && date <= (feed.days[feed.days.length - 1]?.date ?? '');
+  const regular = covered ? all.filter((j) => j.date === undefined) : [];
+  return regular.length ? { status: 'held', entries: regular } : { status: 'unknown' };
 }
 
 const optional = <K extends string, V>(key: K, value: V | undefined) =>
@@ -102,43 +107,51 @@ export function nextCongregation(result: CheckResult, now: Date): Occurrence | u
     ...(feed.special ?? []).map((s) => s.date),
     ...(feed.jumuah ?? []).flatMap((j) => (j.date ? [j.date] : [])),
   ]);
-  const sorted = [...dated].sort();
-  const last = sorted[sorted.length - 1];
-  if (last === undefined) return undefined;
   // From yesterday: an entry for yesterday at 24:30 is tonight.
-  const from = addDays(dateIn(feed.masjid.timezone, now), -1);
-  const dates = sorted.filter((d) => d >= from);
+  const today = dayNumber(dateIn(feed.masjid.timezone, now));
+  const from = today > dayNumber('0000-01-01') ? addDays('1970-01-01', today - 1) : '0000-01-01';
+  const dates = [...dated].filter((d) => d >= from).sort();
+  // The Fridays from `from` to the last date in `days` that have no entry of their own: each has the regular Jumu'ah.
+  const lastDay = feed.days[feed.days.length - 1]?.date ?? '';
   const regular = (feed.jumuah ?? []).some((j) => j.date === undefined);
-  // The Fridays from `from` up to `last` that have no date of their own: each has the regular Jumu'ah. Dates are compared
-  // as text, so a year past 9999 ends the walk too.
-  let friday: DateString | undefined = regular ? addDays(from, (FRIDAY - weekday(from) + 7) % 7) : undefined;
-  const nextFriday = (): DateString | undefined => {
-    while (friday !== undefined && friday.length === 10 && friday <= last && dated.has(friday)) friday = addDays(friday, 7);
-    return friday !== undefined && friday.length === 10 && friday <= last ? friday : undefined;
-  };
-  for (let k = 0; ;) {
-    const f = nextFriday();
-    const d = dates[k];
-    let date: DateString;
-    if (f !== undefined && (d === undefined || f < d)) {
-      date = f;
-      friday = addDays(f, 7);
-    } else if (d !== undefined) {
-      date = d;
-      k++;
-    } else {
-      return undefined;
+  const start = from > (feed.days[0]?.date ?? '') ? from : feed.days[0]?.date ?? '';
+  let friday = regular && start <= lastDay ? dayNumber(start) + ((FRIDAY - weekday(start) + 7) % 7) : Infinity;
+  const end = dayNumber(lastDay);
+  let k = 0;
+  // The next date to look at: the earlier of the next date with an entry, and the next Friday without one.
+  const nextDate = (): DateString | undefined => {
+    let regularFriday: DateString | undefined;
+    for (; friday <= end && regularFriday === undefined; friday += 7) {
+      const date = addDays('1970-01-01', friday);
+      if (!dated.has(date)) regularFriday = date;
     }
+    const d = dates[k];
+    if (regularFriday !== undefined && (d === undefined || regularFriday < d)) return regularFriday;
+    if (regularFriday !== undefined) friday -= 7; // not used yet: look at it again next time
+    if (d !== undefined) k++;
+    return d;
+  };
+  for (let date = nextDate(); date !== undefined;) {
+    const following = nextDate();
     const next = congregationsOn(result, date).find((o) => o.at > now);
-    if (next) return next;
+    if (next) {
+      // A time from 24:00 is on the next date, where an earlier congregation of that date may come before it.
+      const tomorrow = following !== undefined && dayNumber(following) === dayNumber(date) + 1
+        ? congregationsOn(result, following).find((o) => o.at > now)
+        : undefined;
+      return tomorrow && tomorrow.at < next.at ? tomorrow : next;
+    }
+    date = following;
   }
+  return undefined;
 }
 
 /**
  * The oldest version whose schema the document is valid in, read as that version (rule oldest-version): what a
  * producer should declare. Undefined when it is valid in none.
  */
-export function oldestVersion(input: Uint8Array | string): string | undefined {
+export function oldestVersion(given: Uint8Array | ArrayBuffer | string): string | undefined {
+  const input = asInput(given);
   let document: unknown;
   try {
     document = parseIJson(typeof input === 'string' ? input : decodeUtf8(input));

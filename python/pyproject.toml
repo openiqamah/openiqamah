@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "openiqamah"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Read and validate Open Iqamah feeds: the congregation times a masjid publishes at /.well-known/iqamah.json."
 readme = "README.md"
 requires-python = ">=3.11"
