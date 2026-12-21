@@ -12,6 +12,6 @@
   "devDependencies": {
     "ajv": "8.20.0",
     "ajv-cli": "5.0.0",
-    "playwright-core": "1.65.2"
+    "playwright-core": "1.66.0"
   }
 }
